@@ -1,26 +1,41 @@
 {
   "id": "/my-x/",
-  "name": "My X",
-  "short_name": "My X",
-  "description": "Private Twitter-like Diary App",
+  "name": "ひきだしにっき",
+  "short_name": "ひきだしにっき",
+  "description": "誰にも見られない、自分だけの引き出し日記",
   "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#000000",
-  "theme_color": "#000000",
-  "categories": ["lifestyle", "utilities"],
+  "background_color": "#f6f2ea",
+  "theme_color": "#f6f2ea",
+  "categories": [
+    "lifestyle",
+    "utilities"
+  ],
   "icons": [
     {
-      "src": "icon-192.png",
+      "purpose": "any",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "src": "icon-192.png",
+      "type": "image/png"
     },
     {
-      "src": "icon-512.png",
+      "purpose": "maskable",
+      "sizes": "192x192",
+      "src": "icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "src": "icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icon-512.png",
+      "type": "image/png"
     }
   ]
 }
