@@ -2,1735 +2,1156 @@
 <html lang="ja">
 <head>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#f6f2ea">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>My X</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>ひきだしにっき</title>
   <style>
+    /* ============ ひきだしにっき v5.1 デザイン ============
+       土台は引き出し日記（ToastPlanet）の実物を履修して組み直した：
+       ライトで温かい基調、白い吹き出し＋時刻ピル、日次グルーピング（昇順）、
+       週ストリップ、タン単色のアクセント、ボトムシート投稿。 */
+    :root {
+      --bg: #f6f2ea;
+      --bg-soft: #efe9dc;
+      --surface: #ffffff;
+      --border: rgba(84, 70, 44, 0.12);
+      --text: #37332b;
+      --muted: #a2967d;
+      --accent: #c2a05e;
+      --accent-deep: #a5833f;
+      --accent-soft: #f0e5cb;
+      --heart: #e5647c;
+      --danger: #d64545;
+      --post-font: 15.5px;
+    }
+    body.fs-s { --post-font: 14.5px; }
+    body.fs-l { --post-font: 17px; }
+
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html { overscroll-behavior: none; }
     body {
-      background-color: #000000; color: #e7e9ea;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      display: flex; justify-content: center; min-height: 100vh;
-      touch-action: manipulation; overscroll-behavior: none;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      min-height: 100vh;
+      touch-action: manipulation;
+      overscroll-behavior: none;
       -webkit-touch-callout: none;
     }
-    button, .nav-item, .tag-pill, header { -webkit-user-select: none; user-select: none; }
-    button { touch-action: manipulation; }
+    button { font-family: inherit; touch-action: manipulation; }
+    button, header { -webkit-user-select: none; user-select: none; }
+
     .container {
-      width: 100%; max-width: 600px;
+      width: 100%; max-width: 640px; margin: 0 auto;
       min-height: 100vh; display: flex; flex-direction: column;
-      padding-bottom: 60px; position: relative;
+      padding: 0 14px 110px;
+      position: relative;
     }
+
+    /* ---------- ヘッダー ---------- */
     header {
-      position: sticky; top: 0; background-color: rgba(0,0,0,0.85);
-      backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255,255,255,0.1);
-      padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; z-index: 10;
-      transition: transform 0.25s ease;
+      position: sticky; top: 0; z-index: 40;
+      background-color: rgba(246,242,234,0.92);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      padding: 12px 2px 6px;
     }
-    /* スクロール中はヘッダーと下部ナビを隠して「固定物」を減らす */
-    body.chrome-hidden header { transform: translateY(-105%); }
-    body.chrome-hidden .bottom-nav { transform: translateX(-50%) translateY(115%); }
-    header h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; cursor: pointer; }
-    .avatar.header-avatar { width: 32px; height: 32px; cursor: pointer; }
-    .header-spacer { width: 32px; flex-shrink: 0; }
+    .header-row { display: flex; align-items: center; gap: 4px; }
+    .brand { font-size: 19px; font-weight: 800; letter-spacing: 0.5px; flex: 1; cursor: pointer; }
+    .brand small { display: block; font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: 2.2px; margin-top: 1px; }
+    .icon-btn {
+      background: none; border: none; cursor: pointer; padding: 8px;
+      border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text);
+    }
+    .icon-btn svg { width: 22px; height: 22px; fill: currentColor; display: block; }
+    .icon-btn:active { background-color: var(--accent-soft); }
+
+    /* ---------- 週ストリップ ---------- */
+    .week-strip { display: flex; align-items: flex-start; gap: 2px; margin-top: 8px; }
+    .week-days { display: flex; flex: 1; }
+    .week-day {
+      flex: 1; background: none; border: none; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 4px 0 2px; color: var(--text);
+    }
+    .week-day .wd { font-size: 11px; color: var(--muted); }
+    .week-day .wn {
+      width: 32px; height: 32px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14.5px; position: relative;
+    }
+    .week-day .wn::after {
+      content: ''; position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%);
+      width: 4px; height: 4px; border-radius: 50%; background-color: transparent;
+    }
+    .week-day.has-posts .wn::after { background-color: var(--accent); }
+    .week-day.today .wn { background-color: var(--accent); color: #fff; font-weight: 700; }
+    .week-day:active .wn { background-color: var(--accent-soft); }
+    .week-day.today:active .wn { background-color: var(--accent); }
+    .cal-btn { margin-top: 14px; }
+
+    /* ---------- ラベルタブ ---------- */
+    .label-tabs {
+      display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none;
+      padding: 10px 2px 0; border-bottom: 1px solid var(--border);
+    }
+    .label-tabs::-webkit-scrollbar { display: none; }
+    .label-tab {
+      background: none; border: none; cursor: pointer; white-space: nowrap;
+      font-size: 14.5px; color: var(--muted); padding: 6px 1px 9px;
+      border-bottom: 2.5px solid transparent; margin-bottom: -1px;
+    }
+    .label-tab.active { color: var(--text); font-weight: 700; border-bottom-color: var(--accent); }
+
+    /* ---------- 画面 ---------- */
     .view { display: none; flex: 1; flex-direction: column; }
     .view.active { display: flex; animation: viewIn 0.22s ease both; }
     @keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-
-    /* 投稿欄 */
-    .post-box {
-      padding: 16px; border-bottom: 1px solid rgba(255,255,255,0.1);
-      display: flex; gap: 12px;
-      background-color: #000000;
-    }
-    .post-box.static { position: static; border-bottom: none; padding: 8px 0 0 0; }
-    .avatar {
-      width: 40px; height: 40px; border-radius: 50%; background-color: #202327;
-      display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0; overflow: hidden; border: 1px solid rgba(255,255,255,0.1);
-    }
-    .avatar svg { width: 22px; height: 22px; fill: #71767b; }
-    .avatar img { width: 100%; height: 100%; object-fit: cover; }
-    .post-input-area { flex: 1; min-width: 0; }
-    textarea {
-      width: 100%; background: transparent; border: none; color: #e7e9ea;
-      font-size: 16px; resize: none; outline: none; min-height: 70px; font-family: inherit;
-    }
-    textarea::placeholder { color: #71767b; }
-    .post-actions {
-      display: flex; justify-content: space-between; align-items: center;
-      border-top: 1px solid rgba(255,255,255,0.05); padding-top: 10px;
-    }
-    .btn-media-attach {
-      background: none; border: none; color: #1d9bf0; cursor: pointer; padding: 6px;
-      border-radius: 50%; display: flex; align-items: center; justify-content: center;
-      transition: background-color 0.2s;
-    }
-    .btn-media-attach:hover { background-color: rgba(29,155,240,0.1); }
-    .btn-media-attach svg { width: 20px; height: 20px; fill: currentColor; }
-    .btn-submit {
-      background-color: #1d9bf0; color: white; border: none; padding: 8px 18px;
-      border-radius: 20px; font-weight: 700; font-size: 14px; cursor: pointer;
-      transition: transform 0.1s ease, background-color 0.2s;
-    }
-    .btn-submit:active { transform: scale(0.95); background-color: #1a8cd8; }
-    .btn-cancel {
-      background: none; border: 1px solid rgba(255,255,255,0.25); color: #e7e9ea;
-      padding: 6px 16px; border-radius: 16px; font-size: 13px; cursor: pointer;
+    .view-head { display: flex; align-items: center; gap: 8px; padding: 14px 0 4px; }
+    .view-title { font-size: 17px; font-weight: 800; flex: 1; }
+    .btn-back {
+      background: none; border: none; cursor: pointer; font-size: 15px; color: var(--text);
+      padding: 7px 10px 7px 2px; display: flex; align-items: center; gap: 2px;
     }
 
-    /* 画像プレビュー */
-    .preview-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-    .image-preview-container {
-      position: relative; border-radius: 12px; overflow: hidden;
-      border: 1px solid rgba(255,255,255,0.15);
+    /* ---------- 日次グループと吹き出し ---------- */
+    .day-group { margin-top: 20px; scroll-margin-top: 128px; }
+    .day-head {
+      display: flex; align-items: baseline; gap: 8px; padding: 0 2px 10px;
     }
-    .image-preview-container img { max-height: 100px; width: auto; max-width: 100%; display: block; object-fit: cover; }
-    .btn-remove-preview {
-      position: absolute; top: 6px; right: 6px; background-color: rgba(15,20,25,0.75);
-      color: #fff; border: none; border-radius: 50%; width: 26px; height: 26px;
-      display: flex; align-items: center; justify-content: center; cursor: pointer;
-      backdrop-filter: blur(4px); font-size: 14px; line-height: 1;
+    .day-title { font-size: 15.5px; font-weight: 800; }
+    .day-rel { font-size: 11.5px; color: var(--accent-deep); font-weight: 700; }
+    .entry-row { display: flex; gap: 9px; margin-bottom: 12px; align-items: flex-start; }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+    .entry-row.card-enter { animation: cardIn 0.3s ease both; }
+    .time-pill {
+      flex-shrink: 0; background-color: var(--surface); border: 1px solid var(--border);
+      color: var(--muted); font-size: 11.5px; font-weight: 600;
+      padding: 5px 8px; border-radius: 9999px; margin-top: 9px; min-width: 46px; text-align: center;
     }
-
-    /* ツイートカード（歌詞アプリと同じ「浮いた部品」設計） */
-    .timeline { flex: 1; padding-top: 12px; }
-    .tweet-card-wrapper { position: relative; margin: 0 12px 12px; }
-    .retweet-header-label {
-      padding: 0 6px 6px 14px; font-size: 13px; font-weight: 700; color: #71767b;
-      display: flex; align-items: center; gap: 6px;
-    }
-    .retweet-header-label svg { width: 14px; height: 14px; fill: currentColor; }
-    .tweet-card {
-      padding: 12px 14px; display: flex; gap: 12px; position: relative;
-      background-color: #101214; border: 1px solid rgba(255,255,255,0.09);
-      border-radius: 18px; box-shadow: 0 2px 10px rgba(0,0,0,0.45);
-      transition: background-color 0.2s; cursor: pointer;
+    .bubble {
+      flex: 1; min-width: 0; background-color: var(--surface);
+      border: 1px solid rgba(84,70,44,0.06); border-radius: 18px;
+      padding: 11px 13px; position: relative; cursor: pointer;
+      box-shadow: 0 1px 3px rgba(84,70,44,0.06);
+      transition: transform 0.1s ease, background-color 0.15s ease;
       -webkit-user-select: none; user-select: none;
     }
-    .tweet-card:active { background-color: #17191d; }
-    #detailModalContent > .tweet-card { margin-bottom: 12px; }
-    .nested-reply-wrapper .tweet-card { margin-top: 10px; }
-    .tweet-card.main-target-tweet {
-      background-color: rgba(29,155,240,0.07); border-color: rgba(29,155,240,0.45);
-      padding-top: 16px; padding-bottom: 16px;
+    .bubble:active { background-color: #fdfbf7; transform: scale(0.995); }
+    .bubble.main-target { border: 1.6px solid var(--accent); }
+    .bubble-text { font-size: var(--post-font); line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+    .hashtag { color: var(--accent-deep); font-weight: 600; cursor: pointer; }
+    .bubble-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .bubble-date { font-size: 11px; color: var(--muted); }
+    .fav-mark { color: var(--heart); font-size: 13px; }
+    .cont-chip {
+      font-size: 10.5px; color: var(--accent-deep); background-color: var(--accent-soft);
+      padding: 2px 8px; border-radius: 9999px; font-weight: 700;
     }
-    .tweet-card.main-target-tweet .tweet-text { font-size: var(--tweet-font-main, 17px); line-height: 1.6; }
-    /* 投稿直後のカードの出現 */
-    @keyframes cardIn { from { opacity: 0; transform: translateY(-10px) scale(0.98); } to { opacity: 1; transform: none; } }
-    .tweet-card-wrapper.card-enter { animation: cardIn 0.32s ease both; }
+    .bubble-images { display: grid; gap: 5px; margin-top: 9px; border-radius: 13px; overflow: hidden; }
+    .bubble-images.count-1 { grid-template-columns: 1fr; }
+    .bubble-images.count-2, .bubble-images.count-3, .bubble-images.count-4 { grid-template-columns: 1fr 1fr; }
+    .bubble-images img { width: 100%; height: 160px; object-fit: cover; display: block; cursor: pointer; }
+    .bubble-images.count-1 img { height: auto; max-height: 300px; }
+    .bubble-images.count-2 img { height: 150px; }
+    .bubble-images.count-3 img { height: 82px; }
+    .bubble-images.count-3 img:first-child { grid-row: span 2; height: 169px; }
+    .bubble-images.count-4 img { height: 118px; }
+    .nested-cont { margin: 2px 0 12px 55px; }
+    .nested-cont .entry-row { margin-bottom: 8px; }
+    .nested-cont .bubble { background-color: #fdfaf3; }
+    .nested-cont .time-pill { margin-top: 7px; }
+    .more-cont { font-size: 12px; color: var(--muted); padding: 2px 4px 8px; }
+    .empty-state {
+      padding: 46px 24px; text-align: center; color: var(--muted);
+      font-size: 14px; line-height: 1.9; white-space: pre-wrap;
+    }
 
-    /* 過去のつぶやき（メモリーカード） */
-    .memory-wrap { margin: 12px 12px 0; }
+    /* ---------- 過去のつぶやき ---------- */
+    .memory-wrap { margin-top: 16px; }
     .memory-head {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 0 6px 6px 14px; color: #1d9bf0; font-size: 13px; font-weight: 700;
+      padding: 0 2px 8px; color: var(--accent-deep); font-size: 12.5px; font-weight: 800; letter-spacing: 0.5px;
     }
-    .memory-close {
-      background: none; border: none; color: #71767b; font-size: 15px; cursor: pointer;
-      padding: 4px 8px; border-radius: 9999px; line-height: 1;
-    }
-    .memory-wrap .tweet-card { border-color: rgba(29,155,240,0.4); background-color: rgba(29,155,240,0.05); }
-    .avatar-column { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
-    .thread-line { width: 2px; background-color: #333639; flex: 1; min-height: 12px; margin-top: 4px; }
-    .tweet-body { flex: 1; min-width: 0; }
-    .tweet-header { display: flex; align-items: center; gap: 6px; }
-    .user-name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .user-handle, .tweet-date { color: #71767b; font-size: 14px; white-space: nowrap; }
-    .tweet-date { margin-left: auto; font-size: 12px; }
-    .tweet-text { font-size: var(--tweet-font, 15px); line-height: 1.55; margin-top: 2px; white-space: pre-wrap; word-break: break-word; }
-    body.fs-s { --tweet-font: 14px; --tweet-font-main: 16px; }
-    body.fs-l { --tweet-font: 17px; --tweet-font-main: 19px; }
-    .hashtag { color: #1d9bf0; cursor: pointer; }
-    .hashtag:hover { text-decoration: underline; }
-    .tweet-images { display: grid; gap: 4px; margin-top: 10px; border-radius: 16px; overflow: hidden; }
-    .tweet-images.count-1 { grid-template-columns: 1fr; }
-    .tweet-images.count-2, .tweet-images.count-3, .tweet-images.count-4 { grid-template-columns: 1fr 1fr; }
-    .tweet-images img { width: 100%; height: 180px; object-fit: cover; display: block; cursor: pointer; }
-    .tweet-images.count-1 img { height: auto; max-height: 320px; }
-    .tweet-images.count-2 img { height: 160px; }
-    .tweet-images.count-3 img { height: 88px; }
-    .tweet-images.count-3 img:first-child { grid-row: span 2; height: 180px; }
-    .tweet-images.count-4 img { height: 128px; }
-    .tweet-actions-row {
-      display: flex; justify-content: space-between; max-width: 340px; margin-top: 10px;
-    }
-    .action-btn {
-      background: none; border: none; color: #71767b; cursor: pointer;
-      display: flex; align-items: center; gap: 4px; font-size: 13px; padding: 4px;
-      border-radius: 9999px; transition: color 0.2s, background-color 0.2s, transform 0.12s ease;
-    }
-    .action-btn:active { transform: scale(0.85); }
-    .action-btn.pop svg { animation: heartPop 0.35s ease; }
-    @keyframes heartPop { 0% { transform: scale(1); } 40% { transform: scale(1.4); } 100% { transform: scale(1); } }
-    .action-btn svg { width: 18px; height: 18px; fill: currentColor; }
-    .action-btn:hover { color: #1d9bf0; background-color: rgba(29,155,240,0.1); }
-    .action-btn.liked { color: #f91880; }
-    .action-btn.liked:hover { background-color: rgba(249,24,128,0.1); }
-    .action-btn.retweeted { color: #00ba7c; }
-    .action-btn.retweeted:hover { background-color: rgba(0,186,124,0.1); }
-    .action-btn.bookmarked { color: #1d9bf0; }
-    .menu-wrap { position: relative; flex-shrink: 0; }
-    .btn-menu {
-      background: none; border: none; color: #71767b; cursor: pointer; padding: 4px 8px;
-      border-radius: 9999px; font-size: 16px; line-height: 1;
-    }
-    .btn-menu:hover { color: #1d9bf0; background-color: rgba(29,155,240,0.1); }
-    .dropdown-menu {
-      display: none; position: absolute; right: 0; top: 28px; z-index: 30;
-      background-color: #000; border: 1px solid rgba(255,255,255,0.15); border-radius: 12px;
-      box-shadow: 0 0 15px rgba(255,255,255,0.15); min-width: 150px; overflow: hidden;
-    }
-    .dropdown-menu.show { display: block; }
-    .dropdown-item { padding: 12px 16px; font-size: 14px; cursor: pointer; display: flex; gap: 8px; align-items: center; }
-    .dropdown-item:hover { background-color: rgba(255,255,255,0.05); }
-    .dropdown-item.danger { color: #f4212e; }
-    .nested-reply-wrapper { border-left: 2px solid rgba(255,255,255,0.08); }
-    .empty-state { padding: 48px 24px; text-align: center; color: #71767b; font-size: 14px; line-height: 1.7; }
+    .memory-close { background: none; border: none; color: var(--muted); font-size: 14px; cursor: pointer; padding: 4px 8px; line-height: 1; }
+    .memory-wrap .bubble { border-color: var(--accent); background-color: #fffdf6; }
 
-    /* 検索 */
-    .search-box-area { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.1); }
-    .search-input-container { position: relative; }
-    .search-icon-inside {
-      position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
-      width: 18px; height: 18px; fill: #71767b; pointer-events: none;
+    /* ---------- 詳細 ---------- */
+    .detail-actions { display: flex; gap: 10px; margin-top: 14px; }
+    .btn-line {
+      flex: 1; background-color: var(--surface); border: 1px solid var(--border); color: var(--text);
+      padding: 12px; border-radius: 9999px; font-size: 14px; font-weight: 700; cursor: pointer;
     }
-    .search-input {
-      width: 100%; background-color: #202327; border: 1px solid transparent; border-radius: 9999px;
-      padding: 12px 16px 12px 44px; color: #e7e9ea; font-size: 15px; outline: none;
-    }
-    .search-input:focus { background-color: #000; border-color: #1d9bf0; }
+    .btn-line.accent { background-color: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-line:active { opacity: 0.8; }
+    .detail-section-label { font-size: 12px; color: var(--muted); font-weight: 700; letter-spacing: 1px; margin: 18px 2px 10px; }
 
-    /* タグ */
-    .tag-header-area {
-      display: flex; align-items: flex-start; gap: 8px; padding: 12px 16px;
-      border-bottom: 1px solid rgba(255,255,255,0.1);
+    /* ---------- 検索 ---------- */
+    .search-box {
+      display: flex; align-items: center; gap: 9px;
+      background-color: var(--surface); border: 1px solid var(--border); border-radius: 9999px;
+      padding: 11px 16px; margin-top: 6px;
     }
-    .tag-list-bar { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
-    .tag-pill {
-      background-color: #202327; border: 1px solid rgba(255,255,255,0.08); color: #e7e9ea;
-      border-radius: 9999px; padding: 7px 14px; font-size: 14px; cursor: pointer;
-      display: inline-flex; gap: 6px; align-items: baseline;
-    }
-    .tag-pill .tag-count { color: #71767b; font-size: 12px; }
-    .tag-pill.active { background-color: #1d9bf0; border-color: #1d9bf0; color: #fff; }
-    .tag-pill.active .tag-count { color: rgba(255,255,255,0.8); }
+    .search-box svg { width: 18px; height: 18px; fill: var(--muted); flex-shrink: 0; }
+    .search-input { flex: 1; background: none; border: none; outline: none; color: var(--text); font-size: 15px; min-width: 0; }
+    .search-input::placeholder { color: var(--muted); }
 
-    /* メディア */
-    .media-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
-    .media-item { aspect-ratio: 1; overflow: hidden; cursor: pointer; background-color: #202327; }
+    /* ---------- メディア ---------- */
+    .media-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-top: 12px; }
+    .media-item { aspect-ratio: 1; overflow: hidden; cursor: pointer; background-color: var(--bg-soft); border-radius: 14px; }
     .media-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .media-item:active img { opacity: 0.75; }
 
-    /* 設定 */
-    .page-content { padding: 16px; }
-    .profile-card { display: flex; align-items: center; gap: 16px; padding: 8px 0 20px; }
-    .profile-avatar-large {
-      width: 72px; height: 72px; border-radius: 50%; overflow: hidden; position: relative;
-      background-color: #202327; cursor: pointer; flex-shrink: 0;
+    /* ---------- FAB ---------- */
+    .fab {
+      position: fixed; right: max(18px, calc(50% - 302px)); bottom: calc(24px + env(safe-area-inset-bottom));
+      width: 56px; height: 56px; border-radius: 50%; border: none; cursor: pointer;
+      background-color: var(--accent); color: #fff; z-index: 60;
+      font-size: 30px; font-weight: 300; line-height: 1;
       display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 22px rgba(165,131,63,0.4), 0 2px 6px rgba(84,70,44,0.25);
+      transition: transform 0.14s ease;
     }
-    .profile-avatar-large img { width: 100%; height: 100%; object-fit: cover; }
-    .profile-avatar-large svg { width: 38px; height: 38px; fill: #71767b; }
-    .avatar-edit-badge {
-      position: absolute; right: 0; bottom: 0; background-color: #1d9bf0; border-radius: 50%;
-      width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;
-    }
-    .avatar-edit-badge svg { width: 13px; height: 13px; fill: #fff; }
-    .profile-info-name { font-size: 19px; font-weight: 800; }
-    .profile-info-handle { color: #71767b; font-size: 14px; }
-    .settings-section-title { font-size: 15px; font-weight: 700; margin: 18px 0 8px; }
-    .settings-list { border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; overflow: hidden; }
-    .settings-item { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.06); }
-    .settings-item:last-child { border-bottom: none; }
-    .settings-item-label { display: block; font-size: 12px; color: #71767b; margin-bottom: 4px; }
-    .settings-item-input { width: 100%; background: none; border: none; color: #e7e9ea; font-size: 16px; outline: none; }
-    .settings-item-btn {
-      padding: 14px 16px; display: flex; align-items: center; justify-content: space-between;
-      cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.06);
-    }
-    .settings-item-btn:last-child { border-bottom: none; }
-    .settings-item-btn:hover { background-color: rgba(255,255,255,0.03); }
-    .settings-item-btn svg { width: 20px; height: 20px; fill: #71767b; flex-shrink: 0; }
-    .settings-item-title { display: block; font-size: 15px; }
-    .settings-item-sub { display: block; font-size: 12px; color: #71767b; margin-top: 2px; }
-    .settings-note { font-size: 12px; color: #71767b; line-height: 1.7; margin-top: 14px; }
+    .fab:active { transform: scale(0.9); }
 
-    /* モーダル共通 */
+    /* ---------- モーダル/シート共通 ---------- */
     .modal {
       display: flex; position: fixed; inset: 0; z-index: 100;
-      background-color: rgba(91,112,131,0.4); align-items: flex-start; justify-content: center;
-      overflow-y: auto; padding: 24px 12px;
+      background-color: rgba(55,48,32,0.4); align-items: flex-end; justify-content: center;
       visibility: hidden; opacity: 0; transition: opacity 0.2s ease, visibility 0.2s;
     }
     .modal.show { visibility: visible; opacity: 1; }
-    .modal-container {
-      background-color: #000; border-radius: 16px; width: 100%; max-width: 560px;
-      padding: 16px; border: 1px solid rgba(255,255,255,0.1);
-      transform: translateY(16px); transition: transform 0.22s ease;
+    .modal-box {
+      background-color: var(--surface); border-radius: 24px 24px 0 0; width: 100%; max-width: 640px;
+      padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+      transform: translateY(48px); transition: transform 0.24s ease;
+      max-height: 92dvh; overflow-y: auto;
     }
-    .modal.show .modal-container { transform: none; }
-    /* 投稿・詳細は「画面」として全画面で開く */
-    .modal.screen { padding: 0; align-items: stretch; overflow-y: auto; }
-    .modal.screen .modal-container {
-      max-width: 600px; min-height: 100dvh; border-radius: 0; border: none;
-      transform: translateY(28px);
+    .modal.show .modal-box { transform: none; }
+    .modal.screen { align-items: stretch; background-color: var(--bg); padding: 0; }
+    .modal.screen .modal-box {
+      max-width: 640px; margin: 0 auto; min-height: 100dvh; border-radius: 0;
+      background-color: var(--bg); padding: 12px 14px 60px; max-height: none;
+      transform: translateX(56px);
     }
-    .modal.screen.show .modal-container { transform: none; }
-    /* 詳細は右からスライドイン（画面遷移らしく） */
-    #detailModal .modal-container { transform: translateX(56px); }
-    #detailModal.show .modal-container { transform: none; }
-    .modal-header {
+    .modal.screen.show .modal-box { transform: none; }
+    #continueModal, #editModal, #calendarModal { z-index: 110; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; }
+    .modal-title { font-weight: 800; font-size: 16px; }
+    .btn-ghost {
+      background: none; border: none; color: var(--muted);
+      padding: 8px 6px; font-size: 14.5px; cursor: pointer;
+    }
+    .btn-send {
+      width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer;
+      background-color: #37332b; color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      transition: transform 0.12s ease;
+    }
+    .btn-send svg { width: 20px; height: 20px; fill: currentColor; margin-left: 2px; }
+    .btn-send:active { transform: scale(0.9); }
+
+    /* ---------- 投稿シート ---------- */
+    textarea {
+      width: 100%; background: transparent; border: none; color: var(--text);
+      font-size: 16.5px; line-height: 1.65; resize: none; outline: none; min-height: 92px; font-family: inherit;
+    }
+    textarea::placeholder { color: var(--muted); }
+    .when-row { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+    .when-input {
+      background-color: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      color: var(--text); font-size: 13.5px; padding: 7px 10px; font-family: inherit;
+    }
+    .compose-foot {
       display: flex; justify-content: space-between; align-items: center;
-      border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px; margin-bottom: 8px;
+      border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px;
     }
-    .modal-title { font-weight: 700; font-size: 16px; }
-    .reply-target-preview { display: flex; gap: 12px; margin-bottom: 4px; }
-    .reply-target-line { width: 2px; background-color: #333639; flex: 1; min-height: 10px; margin-top: 4px; }
-    .reply-target-text { font-size: 14px; color: #cfd3d6; margin-top: 2px; white-space: pre-wrap; word-break: break-word; }
-    .image-modal { align-items: center; background-color: rgba(0,0,0,0.92); }
-    .image-modal img { max-width: 96vw; max-height: 92vh; border-radius: 8px; transition: transform 0.22s ease; cursor: zoom-in; }
-    .image-modal img.zoomed { transform: scale(1.9); cursor: zoom-out; }
+    .foot-left { display: flex; align-items: center; gap: 2px; }
+    .btn-attach {
+      background: none; border: none; color: var(--text); cursor: pointer; padding: 8px;
+      border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    }
+    .btn-attach svg { width: 22px; height: 22px; fill: currentColor; }
+    .btn-attach:active { background-color: var(--accent-soft); }
+    .char-count { font-size: 12px; color: var(--muted); }
+    .preview-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .preview-item { position: relative; border-radius: 13px; overflow: hidden; border: 1px solid var(--border); }
+    .preview-item img { max-height: 96px; width: auto; max-width: 100%; display: block; object-fit: cover; }
+    .btn-remove-preview {
+      position: absolute; top: 5px; right: 5px; background-color: rgba(30,26,18,0.75);
+      color: #fff; border: none; border-radius: 50%; width: 25px; height: 25px;
+      display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; line-height: 1;
+    }
+    .target-preview {
+      padding: 10px 12px; margin-bottom: 12px;
+      background-color: var(--bg); border: 1px solid var(--border); border-radius: 14px;
+    }
+    .target-preview-label { font-size: 10.5px; color: var(--accent-deep); font-weight: 800; letter-spacing: 0.8px; margin-bottom: 3px; }
+    .target-preview-text { font-size: 13.5px; color: #5c564a; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+
+    /* ---------- カレンダー ---------- */
+    .cal-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 12px; }
+    .cal-title { font-size: 16.5px; font-weight: 800; }
+    .cal-nav {
+      background: none; border: 1px solid var(--border); width: 36px; height: 36px; border-radius: 50%;
+      cursor: pointer; font-size: 17px; color: var(--text); display: flex; align-items: center; justify-content: center;
+    }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+    .cal-wd { text-align: center; font-size: 11px; color: var(--muted); padding: 4px 0; }
+    .cal-day {
+      aspect-ratio: 1; border: none; background: none; cursor: pointer; border-radius: 50%;
+      font-size: 14px; color: var(--text); position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cal-day.dim { color: #cfc8b8; cursor: default; }
+    .cal-day.has-posts::after {
+      content: ''; position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
+      width: 4px; height: 4px; border-radius: 50%; background-color: var(--accent);
+    }
+    .cal-day.today { background-color: var(--accent); color: #fff; font-weight: 700; }
+    .cal-day.today.has-posts::after { background-color: #fff; }
+    .cal-day:active { background-color: var(--accent-soft); }
+    .cal-day.today:active { background-color: var(--accent); }
+
+    /* ---------- 画像ビューア ---------- */
+    .image-modal { align-items: center; background-color: rgba(12,10,6,0.94); z-index: 120; padding: 0; }
+    .image-modal .modal-box { display: none; }
+    .image-modal img.viewer-img { max-width: 96vw; max-height: 92vh; border-radius: 10px; transition: transform 0.22s ease; cursor: zoom-in; }
+    .image-modal img.viewer-img.zoomed { transform: scale(1.9); cursor: zoom-out; }
     .viewer-counter {
-      position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
-      color: #fff; font-size: 13px; font-weight: 700; background-color: rgba(15,20,25,0.7);
-      padding: 5px 12px; border-radius: 9999px; backdrop-filter: blur(4px);
+      position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+      color: #fff; font-size: 13px; font-weight: 700; background-color: rgba(20,17,10,0.7);
+      padding: 5px 13px; border-radius: 9999px; z-index: 2;
     }
     .viewer-nav {
-      position: absolute; top: 50%; transform: translateY(-50%);
+      position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
       width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer;
-      background-color: rgba(15,20,25,0.7); color: #fff; font-size: 26px; line-height: 1;
-      display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px);
+      background-color: rgba(20,17,10,0.7); color: #fff; font-size: 26px; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
     }
     .viewer-nav.prev { left: 10px; }
     .viewer-nav.next { right: 10px; }
     .viewer-close {
-      position: absolute; top: 10px; right: 10px; width: 40px; height: 40px;
-      border-radius: 50%; border: none; cursor: pointer;
-      background-color: rgba(15,20,25,0.7); color: #fff; font-size: 16px;
-      display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px);
+      position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; z-index: 2;
+      width: 40px; height: 40px; border-radius: 50%; border: none; cursor: pointer;
+      background-color: rgba(20,17,10,0.7); color: #fff; font-size: 15px;
+      display: flex; align-items: center; justify-content: center;
     }
 
-    /* 長押しアクションシート */
-    .action-sheet-box { text-align: left; padding: 14px 12px calc(18px + env(safe-area-inset-bottom)); }
+    /* ---------- アクション/確認シート ---------- */
+    .sheet {
+      display: flex; position: fixed; inset: 0; z-index: 200;
+      background-color: rgba(55,48,32,0.4); align-items: flex-end; justify-content: center;
+      visibility: hidden; opacity: 0; transition: opacity 0.2s ease, visibility 0.2s;
+    }
+    .sheet.show { visibility: visible; opacity: 1; }
+    .sheet-box {
+      background-color: var(--surface); border-radius: 24px 24px 0 0;
+      width: 100%; max-width: 640px; padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+      transform: translateY(48px); transition: transform 0.24s ease;
+    }
+    .sheet.show .sheet-box { transform: none; }
+    .confirm-message { font-size: 15px; line-height: 1.65; margin-bottom: 18px; white-space: pre-wrap; text-align: center; }
+    .confirm-buttons { display: flex; gap: 10px; }
+    .confirm-buttons button { flex: 1; padding: 13px; border-radius: 9999px; font-size: 15px; font-weight: 800; cursor: pointer; }
+    .btn-yes { background-color: var(--danger); color: #fff; border: none; }
+    .btn-yes.normal { background-color: var(--accent); }
+    .btn-no { background: none; color: var(--text); border: 1px solid var(--border); }
     .sheet-preview {
-      font-size: 13px; color: #71767b; line-height: 1.5; padding: 4px 12px 12px;
-      border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 6px;
+      font-size: 13px; color: var(--muted); line-height: 1.5; padding: 2px 10px 12px;
+      border-bottom: 1px solid var(--border); margin-bottom: 6px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .sheet-item {
       display: block; width: 100%; text-align: left; background: none; border: none;
-      color: #e7e9ea; font-size: 15px; padding: 13px 12px; border-radius: 12px; cursor: pointer;
+      color: var(--text); font-size: 15px; padding: 13px 10px; border-radius: 13px; cursor: pointer;
     }
-    .sheet-item:active { background-color: rgba(255,255,255,0.06); }
-    .sheet-item.danger { color: #f4212e; }
-    .sheet-item.cancel { text-align: center; font-weight: 700; border: 1px solid rgba(255,255,255,0.25); margin-top: 8px; border-radius: 9999px; }
+    .sheet-item:active { background-color: var(--bg); }
+    .sheet-item.danger { color: var(--danger); }
+    .sheet-item.cancel { text-align: center; font-weight: 800; border: 1px solid var(--border); margin-top: 8px; border-radius: 9999px; }
 
-    /* 設定：セグメント切替と統計 */
-    .segmented { display: flex; background-color: #202327; border-radius: 9999px; padding: 3px; gap: 3px; }
-    .segmented-btn {
-      flex: 1; background: none; border: none; color: #71767b; font-size: 13px; font-weight: 700;
-      padding: 8px 0; border-radius: 9999px; cursor: pointer; transition: background-color 0.15s, color 0.15s;
-    }
-    .segmented-btn.active { background-color: #1d9bf0; color: #fff; }
-    .stats-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-    .stats-label { font-size: 14px; color: #cfd3d6; }
-    .stats-value { font-size: 15px; font-weight: 800; white-space: nowrap; }
-    .stats-value small { font-size: 12px; color: #71767b; font-weight: 400; }
-
-    /* 確認シート＆トースト */
-    .confirm-sheet {
-      display: flex; position: fixed; inset: 0; z-index: 200;
-      background-color: rgba(91,112,131,0.4); align-items: flex-end; justify-content: center;
-      visibility: hidden; opacity: 0; transition: opacity 0.2s ease, visibility 0.2s;
-    }
-    .confirm-sheet.show { visibility: visible; opacity: 1; }
-    .confirm-box {
-      background-color: #000; border: 1px solid rgba(255,255,255,0.15); border-radius: 18px 18px 0 0;
-      width: 100%; max-width: 600px; padding: 22px 18px 30px; text-align: center;
-      transform: translateY(48px); transition: transform 0.25s ease;
-    }
-    .confirm-sheet.show .confirm-box { transform: none; }
-    .confirm-message { font-size: 15px; line-height: 1.6; margin-bottom: 18px; white-space: pre-wrap; }
-    .confirm-buttons { display: flex; gap: 10px; }
-    .confirm-buttons button { flex: 1; padding: 12px; border-radius: 9999px; font-size: 15px; font-weight: 700; cursor: pointer; }
-    .btn-confirm-yes { background-color: #f4212e; color: #fff; border: none; }
-    .btn-confirm-yes.normal { background-color: #1d9bf0; }
-    .btn-confirm-no { background: none; color: #e7e9ea; border: 1px solid rgba(255,255,255,0.3); }
+    /* ---------- トースト ---------- */
     .toast {
-      position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%) translateY(20px);
-      background-color: #1d9bf0; color: #fff; font-size: 14px; padding: 11px 18px; border-radius: 10px;
-      opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; z-index: 300;
-      max-width: 88vw; text-align: center; box-shadow: 0 4px 18px rgba(0,0,0,0.5);
+      position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(16px);
+      background-color: #37332b; color: #fff; font-size: 13.5px; font-weight: 600; padding: 11px 18px; border-radius: 12px;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; z-index: 500;
+      max-width: 88vw; text-align: center; box-shadow: 0 10px 28px rgba(55,48,32,0.35);
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-    /* 下部ナビ */
-    .bottom-nav {
-      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
-      width: 100%; max-width: 600px; height: 56px;
-      background-color: rgba(0,0,0,0.9); backdrop-filter: blur(12px);
-      border-top: 1px solid rgba(255,255,255,0.1);
-      display: flex; justify-content: space-around; align-items: center; z-index: 50;
-      padding-bottom: env(safe-area-inset-bottom);
-      transition: transform 0.25s ease;
+    /* ---------- 設定 ---------- */
+    .section-title { font-size: 11.5px; font-weight: 800; letter-spacing: 1.6px; color: var(--muted); margin: 22px 2px 9px; }
+    .settings-list { background-color: var(--surface); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; }
+    .settings-item { padding: 13px 16px; border-bottom: 1px solid rgba(84,70,44,0.06); }
+    .settings-item:last-child { border-bottom: none; }
+    .settings-item-label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+    .settings-item-btn {
+      padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      cursor: pointer; border-bottom: 1px solid rgba(84,70,44,0.06); background: none; border-top: none; border-left: none; border-right: none;
+      width: 100%; text-align: left; color: var(--text);
     }
-    .nav-item { background: none; border: none; cursor: pointer; padding: 10px; border-radius: 9999px; position: relative; }
-    .nav-item svg { width: 24px; height: 24px; fill: #71767b; display: block; transition: transform 0.15s ease, fill 0.15s ease; }
-    .nav-item.active svg { fill: #f7f9f9; transform: scale(1.08); }
-    .nav-item.active::after {
-      content: ''; position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%);
-      width: 4px; height: 4px; border-radius: 50%; background-color: #1d9bf0;
+    .settings-item-btn:last-child { border-bottom: none; }
+    .settings-item-btn:active { background-color: var(--bg); }
+    .settings-item-title { display: block; font-size: 15px; }
+    .settings-item-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .settings-state { font-size: 13px; color: var(--accent-deep); font-weight: 700; white-space: nowrap; }
+    .settings-note { font-size: 12px; color: var(--muted); line-height: 1.8; margin-top: 14px; }
+    .segmented { display: flex; background-color: var(--bg-soft); border-radius: 9999px; padding: 3px; gap: 3px; }
+    .segmented-btn {
+      flex: 1; background: none; border: none; color: var(--muted); font-size: 13px; font-weight: 700;
+      padding: 8px 0; border-radius: 9999px; cursor: pointer;
     }
-    .nav-item:active svg { transform: scale(0.88); }
+    .segmented-btn.active { background-color: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(84,70,44,0.15); }
+    .stats-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .stats-label { font-size: 14px; color: #5c564a; }
+    .stats-value { font-size: 15px; font-weight: 800; white-space: nowrap; }
+    .stats-value small { font-size: 12px; color: var(--muted); font-weight: 400; }
 
-    /* 投稿FAB */
-    .fab {
-      position: fixed; right: max(16px, calc(50% - 284px)); bottom: calc(70px + env(safe-area-inset-bottom));
-      width: 56px; height: 56px; border-radius: 50%; border: none; cursor: pointer;
-      background-color: #1d9bf0; color: #fff; z-index: 60;
-      display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 8px 24px rgba(29,155,240,0.45), 0 2px 8px rgba(0,0,0,0.5);
-      transition: transform 0.15s ease, background-color 0.2s;
+    /* ---------- ロック画面 ---------- */
+    .lock-screen {
+      position: fixed; inset: 0; z-index: 400; background-color: #131216;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; color: #f2efe9;
     }
-    .fab svg { width: 26px; height: 26px; fill: currentColor; }
-    .fab:active { transform: scale(0.9); background-color: #1a8cd8; }
+    .lock-screen.show { display: flex; }
+    .lock-title { font-size: 15px; color: #b9b4a8; margin-bottom: 26px; letter-spacing: 1px; }
+    .lock-dots { display: flex; gap: 18px; margin-bottom: 44px; }
+    .lock-dot { width: 13px; height: 13px; border-radius: 50%; border: 1.6px solid #8f8a7d; }
+    .lock-dot.filled { background-color: #f2efe9; border-color: #f2efe9; }
+    .lock-screen.shake .lock-dots { animation: shake 0.35s ease; }
+    @keyframes shake { 0%,100% { transform: none; } 25% { transform: translateX(-9px); } 75% { transform: translateX(9px); } }
+    .lock-pad { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px 20px; }
+    .lock-key {
+      width: 76px; height: 76px; border-radius: 50%; border: none; cursor: pointer;
+      background: none; color: #f2efe9; font-size: 27px; font-weight: 300;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .lock-key:active { background-color: rgba(255,255,255,0.12); }
+    .lock-key.small { font-size: 14px; color: #b9b4a8; }
+    .lock-cancel { margin-top: 34px; background: none; border: none; color: #b9b4a8; font-size: 14px; cursor: pointer; padding: 10px 18px; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="avatar header-avatar my-avatar-container" data-action="tab" data-tab="settings" data-title="設定"></div>
-      <h1 id="headerTitle" data-action="go-home">ホーム</h1>
-      <span class="header-spacer"></span>
+  <div class="container" id="container">
+    <header id="appHeader">
+      <div class="header-row">
+        <div class="brand" data-action="go-top">ひきだしにっき<small>PRIVATE DRAWER DIARY</small></div>
+        <button class="icon-btn" data-action="open-media" aria-label="写真">
+          <svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+        </button>
+        <button class="icon-btn" data-action="open-search" aria-label="検索">
+          <svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 1 0 4.9 14.3l5 5 1.5-1.4-5-5A8 8 0 0 0 10 2zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z"/></svg>
+        </button>
+        <button class="icon-btn" data-action="open-settings" aria-label="設定">
+          <svg viewBox="0 0 24 24"><path d="M3 5h18v2H3V5zm3 6h12v2H6v-2zm3 6h6v2H9v-2z" opacity="0"/><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.65 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        </button>
+      </div>
+      <div class="week-strip" id="weekStrip">
+        <div class="week-days" id="weekDays"></div>
+        <button class="icon-btn cal-btn" data-action="open-calendar" aria-label="カレンダー">
+          <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z"/></svg>
+        </button>
+      </div>
+      <div class="label-tabs" id="labelTabs"></div>
     </header>
 
-    <!-- 1. タイムライン -->
-    <div id="view-home" class="view active">
+    <!-- ホーム -->
+    <div class="view active" id="view-home">
       <div id="memorySlot"></div>
-      <div class="timeline" id="timeline"></div>
+      <div id="timeline"></div>
     </div>
 
-    <!-- 2. 検索 -->
-    <div id="view-search" class="view">
-      <div class="search-box-area">
-        <div class="search-input-container">
-          <svg class="search-icon-inside" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-          <input type="text" id="searchInput" class="search-input" placeholder="キーワードや #タグ で検索">
-        </div>
+    <!-- 検索 -->
+    <div class="view" id="view-search">
+      <div class="view-head">
+        <button class="btn-back" data-action="back-home">‹ もどる</button>
+        <span class="view-title">さがす</span>
       </div>
-      <div class="timeline" id="searchResults"></div>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 1 0 4.9 14.3l5 5 1.5-1.4-5-5A8 8 0 0 0 10 2zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z"/></svg>
+        <input type="text" class="search-input" id="searchInput" placeholder="言葉でさがす">
+      </div>
+      <div id="searchResults"></div>
     </div>
 
-    <!-- 3. ブックマーク -->
-    <div id="view-bookmarks" class="view">
-      <div class="timeline" id="bookmarkTimeline"></div>
-    </div>
-
-    <!-- 4. タグ一覧 -->
-    <div id="view-tags" class="view">
-      <div class="tag-header-area"><div class="tag-list-bar" id="tagListBar"></div></div>
-      <div class="timeline" id="tagTimeline"></div>
-    </div>
-
-    <!-- 5. メディア一覧 -->
-    <div id="view-media" class="view">
+    <!-- メディア -->
+    <div class="view" id="view-media">
+      <div class="view-head">
+        <button class="btn-back" data-action="back-home">‹ もどる</button>
+        <span class="view-title">写真</span>
+      </div>
       <div class="media-grid" id="mediaGrid"></div>
     </div>
 
-    <!-- 6. アカウント設定 -->
-    <div id="view-settings" class="view">
-      <div class="page-content">
-        <div class="profile-card">
-          <div class="profile-avatar-large" data-action="pick-avatar">
-            <div id="settingAvatarContainer" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center;"></div>
-            <div class="avatar-edit-badge"><svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></div>
-          </div>
-          <div class="profile-info">
-            <div class="profile-info-name" id="displayProfileName">自分</div>
-            <div class="profile-info-handle" id="displayProfileHandle">@you</div>
-          </div>
-        </div>
-
-        <div class="settings-section-title">アカウント情報</div>
-        <div class="settings-list">
-          <div class="settings-item">
-            <label class="settings-item-label">表示名</label>
-            <input type="text" id="settingName" class="settings-item-input" value="自分">
-          </div>
-          <div class="settings-item">
-            <label class="settings-item-label">ユーザー名</label>
-            <input type="text" id="settingHandle" class="settings-item-input" value="@you">
-          </div>
-        </div>
-
-        <div class="settings-section-title">表示</div>
-        <div class="settings-list">
-          <div class="settings-item">
-            <label class="settings-item-label">つぶやきの文字サイズ</label>
-            <div class="segmented" id="fontSizeControl">
-              <button class="segmented-btn" data-action="font-size" data-size="s">小さめ</button>
-              <button class="segmented-btn" data-action="font-size" data-size="m">標準</button>
-              <button class="segmented-btn" data-action="font-size" data-size="l">大きめ</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-section-title">あなたの記録</div>
-        <div class="settings-list" id="statsList"></div>
-
-        <div class="settings-section-title">データ管理</div>
-        <div class="settings-list">
-          <div class="settings-item-btn" data-action="export">
-            <div><span class="settings-item-title">データをバックアップ (JSON保存)</span><span class="settings-item-sub">つぶやきや設定をファイルに書き出します</span></div>
-            <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-          </div>
-          <div class="settings-item-btn" data-action="export-text">
-            <div><span class="settings-item-title">日記として書き出す (テキスト保存)</span><span class="settings-item-sub">全つぶやきを日付順の読み物として書き出します</span></div>
-            <svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
-          </div>
-          <div class="settings-item-btn" data-action="import">
-            <div><span class="settings-item-title">データを復元 (JSON読み込み)</span><span class="settings-item-sub">保存したファイルからデータを読み込みます（重複は自動でスキップ）</span></div>
-            <svg viewBox="0 0 24 24"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></svg>
-          </div>
-        </div>
-        <p class="settings-note">データはこの端末の中（IndexedDB）にだけ保存されます。どこにも送信されません。</p>
-        <input type="file" id="importFileInput" accept=".json" style="display:none;">
+    <!-- 設定 -->
+    <div class="view" id="view-settings">
+      <div class="view-head">
+        <button class="btn-back" data-action="back-home">‹ もどる</button>
+        <span class="view-title">設定</span>
       </div>
-    </div>
 
-    <input type="file" id="tweetFileInput" accept="image/*" multiple style="display:none;">
-    <input type="file" id="replyFileInput" accept="image/*" multiple style="display:none;">
-    <input type="file" id="editFileInput" accept="image/*" multiple style="display:none;">
-    <input type="file" id="avatarFileInput" accept="image/*" style="display:none;">
-
-    <!-- 投稿モーダル（全画面） -->
-    <div class="modal screen" id="composeModal">
-      <div class="modal-container">
-        <div class="modal-header">
-          <button class="btn-cancel" data-action="close-compose">キャンセル</button>
-          <button class="btn-submit" data-action="submit-tweet">つぶやく</button>
-        </div>
-        <div class="post-box static">
-          <div class="avatar my-avatar-container"></div>
-          <div class="post-input-area">
-            <textarea id="tweetInput" placeholder="今なにしてる？"></textarea>
-            <div id="tweetImagePreviewArea" style="display:none;"></div>
-          </div>
-        </div>
-        <div class="post-actions" style="border-top:1px solid rgba(255,255,255,0.1); padding-top:12px;">
-          <button class="btn-media-attach" data-action="pick-images" data-kind="tweet" title="画像を追加">
-            <svg viewBox="0 0 24 24"><path d="M19.75 2H4.25C3.01 2 2 3.01 2 4.25v15.5C2 20.99 3.01 22 4.25 22h15.5c1.24 0 2.25-1.01 2.25-2.25V4.25C22 3.01 20.99 2 19.75 2zM4.25 3.5h15.5c.41 0 .75.34.75.75v12.56l-3.52-3.52c-.73-.73-1.91-.73-2.65 0L10.5 17.17l-2.09-2.09c-.73-.73-1.91-.73-2.65 0L3.5 17.34V4.25c0-.41.34-.75.75-.75zm0 17c-.19 0-.36-.07-.49-.2l3.41-3.41c.15-.15.39-.15.53 0l2.09 2.09c.39.39 1.02.39 1.41 0l4.38-4.38c.15-.15.39-.15.53 0l3.92 3.92H4.25zM15.5 10c1.38 0 2.5-1.12 2.5-2.5S16.88 5 15.5 5 13 6.12 13 7.5s1.12 2.5 2.5 2.5zm0-3.5c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1z"/></svg>
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 返信モーダル -->
-    <div class="modal" id="replyModal">
-      <div class="modal-container">
-        <div class="reply-target-preview">
-          <div class="avatar-column">
-            <div class="avatar" id="replyTargetAvatar"></div>
-            <div class="reply-target-line"></div>
-          </div>
-          <div style="flex:1; min-width:0;">
-            <div style="display:flex; gap:6px; align-items:center;">
-              <span class="user-name" id="replyTargetName">自分</span>
-              <span class="user-handle" id="replyTargetHandle">@you</span>
-            </div>
-            <div class="reply-target-text" id="replyTargetText"></div>
-          </div>
-        </div>
-        <div class="post-box static">
-          <div class="avatar my-avatar-container"></div>
-          <div class="post-input-area">
-            <textarea id="replyInput" placeholder="返信をつぶやく"></textarea>
-            <div id="replyImagePreviewArea" style="display:none;"></div>
-          </div>
-        </div>
-        <div class="post-actions" style="border-top:1px solid rgba(255,255,255,0.1); padding-top:12px;">
-          <button class="btn-media-attach" data-action="pick-images" data-kind="reply" title="画像を追加">
-            <svg viewBox="0 0 24 24"><path d="M19.75 2H4.25C3.01 2 2 3.01 2 4.25v15.5C2 20.99 3.01 22 4.25 22h15.5c1.24 0 2.25-1.01 2.25-2.25V4.25C22 3.01 20.99 2 19.75 2zM4.25 3.5h15.5c.41 0 .75.34.75.75v12.56l-3.52-3.52c-.73-.73-1.91-.73-2.65 0L10.5 17.17l-2.09-2.09c-.73-.73-1.91-.73-2.65 0L3.5 17.34V4.25c0-.41.34-.75.75-.75zm0 17c-.19 0-.36-.07-.49-.2l3.41-3.41c.15-.15.39-.15.53 0l2.09 2.09c.39.39 1.02.39 1.41 0l4.38-4.38c.15-.15.39-.15.53 0l3.92 3.92H4.25zM15.5 10c1.38 0 2.5-1.12 2.5-2.5S16.88 5 15.5 5 13 6.12 13 7.5s1.12 2.5 2.5 2.5zm0-3.5c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1z"/></svg>
-          </button>
-          <div style="display:flex; gap:8px;">
-            <button class="btn-cancel" data-action="close-reply">キャンセル</button>
-            <button class="btn-submit" data-action="submit-reply">返信</button>
+      <div class="section-title">表示</div>
+      <div class="settings-list">
+        <div class="settings-item">
+          <label class="settings-item-label">文字サイズ</label>
+          <div class="segmented" id="fontSizeControl">
+            <button type="button" class="segmented-btn" data-action="font-size" data-size="s">小さめ</button>
+            <button type="button" class="segmented-btn" data-action="font-size" data-size="m">標準</button>
+            <button type="button" class="segmented-btn" data-action="font-size" data-size="l">大きめ</button>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- 編集モーダル -->
-    <div class="modal" id="editModal">
-      <div class="modal-container">
-        <div class="modal-header">
-          <span class="modal-title">つぶやきを編集</span>
-          <button class="btn-cancel" data-action="close-edit">閉じる</button>
-        </div>
-        <div class="post-box static">
-          <div class="avatar my-avatar-container"></div>
-          <div class="post-input-area">
-            <textarea id="editInput" placeholder="今なにしてる？"></textarea>
-            <div id="editImagePreviewArea" style="display:none;"></div>
-          </div>
-        </div>
-        <div class="post-actions" style="border-top:1px solid rgba(255,255,255,0.1); padding-top:12px;">
-          <button class="btn-media-attach" data-action="pick-images" data-kind="edit" title="画像を追加">
-            <svg viewBox="0 0 24 24"><path d="M19.75 2H4.25C3.01 2 2 3.01 2 4.25v15.5C2 20.99 3.01 22 4.25 22h15.5c1.24 0 2.25-1.01 2.25-2.25V4.25C22 3.01 20.99 2 19.75 2zM4.25 3.5h15.5c.41 0 .75.34.75.75v12.56l-3.52-3.52c-.73-.73-1.91-.73-2.65 0L10.5 17.17l-2.09-2.09c-.73-.73-1.91-.73-2.65 0L3.5 17.34V4.25c0-.41.34-.75.75-.75zm0 17c-.19 0-.36-.07-.49-.2l3.41-3.41c.15-.15.39-.15.53 0l2.09 2.09c.39.39 1.02.39 1.41 0l4.38-4.38c.15-.15.39-.15.53 0l3.92 3.92H4.25zM15.5 10c1.38 0 2.5-1.12 2.5-2.5S16.88 5 15.5 5 13 6.12 13 7.5s1.12 2.5 2.5 2.5zm0-3.5c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1z"/></svg>
-          </button>
-          <button class="btn-submit" data-action="submit-edit">保存</button>
-        </div>
+      <div class="section-title">ロック</div>
+      <div class="settings-list">
+        <button class="settings-item-btn" data-action="pin-toggle">
+          <span>
+            <span class="settings-item-title">PINロック</span>
+            <span class="settings-item-sub">起動時に4桁の番号を聞きます</span>
+          </span>
+          <span class="settings-state" id="pinState">未設定</span>
+        </button>
       </div>
-    </div>
 
-    <!-- 画像ビューア（前後移動・カウンター・拡大つき） -->
-    <div class="modal image-modal" id="imageModal" data-action="close-image">
-      <img id="imageModalImg" src="" alt="enlarged" data-action="viewer-zoom">
-      <div class="viewer-counter" id="viewerCounter"></div>
-      <button class="viewer-nav prev" data-action="viewer-prev" aria-label="前の画像">‹</button>
-      <button class="viewer-nav next" data-action="viewer-next" aria-label="次の画像">›</button>
-      <button class="viewer-close" data-action="close-image" aria-label="閉じる">✕</button>
-    </div>
+      <div class="section-title">あなたの記録</div>
+      <div class="settings-list" id="statsList"></div>
 
-    <!-- 長押しクイックアクションシート -->
-    <div class="confirm-sheet" id="actionSheet">
-      <div class="confirm-box action-sheet-box">
-        <div class="sheet-preview" id="sheetPreview"></div>
-        <button class="sheet-item" data-action="sheet-reply">返信する</button>
-        <button class="sheet-item" data-action="sheet-copy">本文をコピー</button>
-        <button class="sheet-item" data-action="sheet-bookmark" id="sheetBookmarkBtn">ブックマークする</button>
-        <button class="sheet-item" data-action="sheet-edit">編集する</button>
-        <button class="sheet-item danger" data-action="sheet-delete">削除する</button>
-        <button class="sheet-item cancel" data-action="sheet-close">キャンセル</button>
+      <div class="section-title">データ</div>
+      <div class="settings-list">
+        <button class="settings-item-btn" data-action="export">
+          <span>
+            <span class="settings-item-title">バックアップを書き出す</span>
+            <span class="settings-item-sub">全データを JSON ファイルに保存します</span>
+          </span>
+        </button>
+        <button class="settings-item-btn" data-action="export-text">
+          <span>
+            <span class="settings-item-title">日記として書き出す</span>
+            <span class="settings-item-sub">読める形のテキスト（.txt）で保存します</span>
+          </span>
+        </button>
+        <button class="settings-item-btn" data-action="import">
+          <span>
+            <span class="settings-item-title">バックアップから戻す</span>
+            <span class="settings-item-sub">JSON を読み込みます（重複は自動で飛ばします）</span>
+          </span>
+        </button>
       </div>
+      <p class="settings-note">データはこの端末の中（IndexedDB）にだけ保存されます。どこにも送信されません。PINは端末を覗かれた時のための簡易ロックで、暗号化ではありません。</p>
+      <p class="settings-note" style="text-align:center; margin-top:22px;">ひきだしにっき v5.1</p>
     </div>
-
-    <!-- 詳細（スレッド）モーダル -->
-    <div class="modal screen" id="detailModal">
-      <div class="modal-container">
-        <div class="modal-header">
-          <span class="modal-title">会話・スレッド</span>
-          <button class="btn-cancel" data-action="close-detail">閉じる</button>
-        </div>
-        <div id="detailModalContent"></div>
-      </div>
-    </div>
-
-    <!-- 確認シート -->
-    <div class="confirm-sheet" id="confirmSheet">
-      <div class="confirm-box">
-        <div class="confirm-message" id="confirmMessage"></div>
-        <div class="confirm-buttons">
-          <button class="btn-confirm-no" id="confirmNo">キャンセル</button>
-          <button class="btn-confirm-yes" id="confirmYes">OK</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="toast" id="toast"></div>
-
-    <!-- 下部ナビ（6項目） -->
-    <nav class="bottom-nav">
-      <button class="nav-item active" data-action="tab" data-tab="home" data-title="ホーム"><svg viewBox="0 0 24 24"><path d="M12 3l9 8h-3v10h-5v-6h-2v6H5V11H2l9-8z"/></svg></button>
-      <button class="nav-item" data-action="tab" data-tab="search" data-title="検索"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
-      <button class="nav-item" data-action="tab" data-tab="bookmarks" data-title="ブックマーク"><svg viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg></button>
-      <button class="nav-item" data-action="tab" data-tab="tags" data-title="タグ"><svg viewBox="0 0 24 24"><path d="M20 10V8h-4V4h-2v4h-4V4H8v4H4v2h4v4H4v2h4v4h2v-4h4v4h2v-4h4v-2h-4v-4h4zm-6 4h-4v-4h4v4z"/></svg></button>
-      <button class="nav-item" data-action="tab" data-tab="media" data-title="メディア"><svg viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg></button>
-      <button class="nav-item" data-action="tab" data-tab="settings" data-title="設定"><svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button>
-    </nav>
-
-    <button class="fab" id="fabCompose" data-action="open-compose" aria-label="つぶやく"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></button>
   </div>
+
+  <!-- FAB -->
+  <button class="fab" id="fab" data-action="open-compose" aria-label="書く">＋</button>
+
+  <!-- 投稿シート -->
+  <div class="modal" id="composeModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <button class="btn-ghost" data-action="close-compose">やめる</button>
+        <span class="modal-title">しまう</span>
+        <button class="btn-send" data-action="submit-post" aria-label="しまう">
+          <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </div>
+      <textarea id="postInput" placeholder="ふと思ったことを、書き留める"></textarea>
+      <div class="preview-row" id="postImagePreviewArea"></div>
+      <div class="when-row">
+        <input type="datetime-local" class="when-input" id="postWhen">
+      </div>
+      <div class="compose-foot">
+        <div class="foot-left">
+          <button class="btn-attach" data-action="pick-images" data-kind="post" aria-label="画像を追加">
+            <svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+          </button>
+          <button class="btn-attach" data-action="insert-hash" data-kind="post" aria-label="ラベル">
+            <svg viewBox="0 0 24 24"><path d="M10.3 5.1L9.2 9H5v2h3.7l-.7 4H4v2h3.5l-1 4h2.2l1-4h4.1l-1 4h2.2l1-4H20v-2h-3.5l.7-4H21V9h-3.3l1.1-3.9h-2.2L15.6 9h-4.1l1-3.9h-2.2zm.4 5.9h4.1l-.7 4h-4.1l.7-4z"/></svg>
+          </button>
+        </div>
+        <span class="char-count" id="charCount"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- つづきシート -->
+  <div class="modal" id="continueModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <button class="btn-ghost" data-action="close-continue">やめる</button>
+        <span class="modal-title">つづきを書く</span>
+        <button class="btn-send" data-action="submit-continue" aria-label="しまう">
+          <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </div>
+      <div class="target-preview">
+        <div class="target-preview-label">元のつぶやき</div>
+        <div class="target-preview-text" id="continueTargetText"></div>
+      </div>
+      <textarea id="continueInput" placeholder="それから…"></textarea>
+      <div class="preview-row" id="continueImagePreviewArea"></div>
+      <div class="when-row">
+        <input type="datetime-local" class="when-input" id="continueWhen">
+      </div>
+      <div class="compose-foot">
+        <div class="foot-left">
+          <button class="btn-attach" data-action="pick-images" data-kind="continue" aria-label="画像を追加">
+            <svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+          </button>
+          <button class="btn-attach" data-action="insert-hash" data-kind="continue" aria-label="ラベル">
+            <svg viewBox="0 0 24 24"><path d="M10.3 5.1L9.2 9H5v2h3.7l-.7 4H4v2h3.5l-1 4h2.2l1-4h4.1l-1 4h2.2l1-4H20v-2h-3.5l.7-4H21V9h-3.3l1.1-3.9h-2.2L15.6 9h-4.1l1-3.9h-2.2zm.4 5.9h4.1l-.7 4h-4.1l.7-4z"/></svg>
+          </button>
+        </div>
+        <span class="char-count" id="continueCharCount"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 編集シート -->
+  <div class="modal" id="editModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <button class="btn-ghost" data-action="close-edit">やめる</button>
+        <span class="modal-title">なおす</span>
+        <button class="btn-send" data-action="submit-edit" aria-label="しまう">
+          <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </div>
+      <textarea id="editInput" placeholder="ふと思ったことを、書き留める"></textarea>
+      <div class="preview-row" id="editImagePreviewArea"></div>
+      <div class="when-row">
+        <input type="datetime-local" class="when-input" id="editWhen">
+      </div>
+      <div class="compose-foot">
+        <div class="foot-left">
+          <button class="btn-attach" data-action="pick-images" data-kind="edit" aria-label="画像を追加">
+            <svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+          </button>
+          <button class="btn-attach" data-action="insert-hash" data-kind="edit" aria-label="ラベル">
+            <svg viewBox="0 0 24 24"><path d="M10.3 5.1L9.2 9H5v2h3.7l-.7 4H4v2h3.5l-1 4h2.2l1-4h4.1l-1 4h2.2l1-4H20v-2h-3.5l.7-4H21V9h-3.3l1.1-3.9h-2.2L15.6 9h-4.1l1-3.9h-2.2zm.4 5.9h4.1l-.7 4h-4.1l.7-4z"/></svg>
+          </button>
+        </div>
+        <span class="char-count" id="editCharCount"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 詳細 -->
+  <div class="modal screen" id="detailModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <button class="btn-ghost" data-action="close-detail">‹ もどる</button>
+        <span class="modal-title">つぶやき</span>
+        <span style="width:56px;"></span>
+      </div>
+      <div id="detailContent"></div>
+      <div class="detail-actions">
+        <button class="btn-line" data-action="detail-favorite" id="detailFavBtn">お気に入りにしまう</button>
+        <button class="btn-line accent" data-action="detail-continue">つづきを書く</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- カレンダー -->
+  <div class="modal" id="calendarModal">
+    <div class="modal-box">
+      <div class="cal-head">
+        <button class="cal-nav" data-action="cal-prev" aria-label="前の月">‹</button>
+        <span class="cal-title" id="calTitle"></span>
+        <button class="cal-nav" data-action="cal-next" aria-label="次の月">›</button>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <button class="sheet-item cancel" data-action="close-calendar" style="text-align:center; font-weight:800; border:1px solid var(--border); margin-top:14px; border-radius:9999px;">とじる</button>
+    </div>
+  </div>
+
+  <!-- 画像ビューア -->
+  <div class="modal image-modal" id="imageModal" data-action="close-image">
+    <span class="viewer-counter" id="viewerCounter" style="display:none;"></span>
+    <button class="viewer-close" data-action="close-image" aria-label="閉じる">✕</button>
+    <button class="viewer-nav prev" id="viewerPrev" data-action="viewer-prev" aria-label="前へ">‹</button>
+    <img class="viewer-img" id="imageModalImg" src="" alt="preview">
+    <button class="viewer-nav next" id="viewerNext" data-action="viewer-next" aria-label="次へ">›</button>
+  </div>
+
+  <!-- 長押しアクションシート -->
+  <div class="sheet" id="actionSheet">
+    <div class="sheet-box">
+      <div class="sheet-preview" id="sheetPreview"></div>
+      <button class="sheet-item" data-action="sheet-continue">つづきを書く</button>
+      <button class="sheet-item" data-action="sheet-copy">本文をコピー</button>
+      <button class="sheet-item" data-action="sheet-favorite" id="sheetFavBtn">お気に入りにしまう</button>
+      <button class="sheet-item" data-action="sheet-edit">なおす（編集）</button>
+      <button class="sheet-item danger" data-action="sheet-delete">捨てる（削除）</button>
+      <button class="sheet-item cancel" data-action="sheet-close">やめる</button>
+    </div>
+  </div>
+
+  <!-- 確認シート -->
+  <div class="sheet" id="confirmSheet">
+    <div class="sheet-box">
+      <div class="confirm-message" id="confirmMessage"></div>
+      <div class="confirm-buttons">
+        <button class="btn-no" data-action="confirm-no">やめる</button>
+        <button class="btn-yes" id="confirmYes" data-action="confirm-yes">捨てる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ロック画面 -->
+  <div class="lock-screen" id="lockScreen">
+    <div class="lock-title" id="lockTitle">PINを入力</div>
+    <div class="lock-dots" id="lockDots">
+      <span class="lock-dot"></span><span class="lock-dot"></span><span class="lock-dot"></span><span class="lock-dot"></span>
+    </div>
+    <div class="lock-pad" id="lockPad">
+      <button class="lock-key" data-pin="1">1</button>
+      <button class="lock-key" data-pin="2">2</button>
+      <button class="lock-key" data-pin="3">3</button>
+      <button class="lock-key" data-pin="4">4</button>
+      <button class="lock-key" data-pin="5">5</button>
+      <button class="lock-key" data-pin="6">6</button>
+      <button class="lock-key" data-pin="7">7</button>
+      <button class="lock-key" data-pin="8">8</button>
+      <button class="lock-key" data-pin="9">9</button>
+      <button class="lock-key small" data-pin="cancel" id="lockCancelKey">やめる</button>
+      <button class="lock-key" data-pin="0">0</button>
+      <button class="lock-key small" data-pin="del">消す</button>
+    </div>
+    <button class="lock-cancel" data-pin="cancel" id="lockCancelBtn" style="display:none;">やめる</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <input type="file" id="postFileInput" accept="image/*" multiple style="display:none">
+  <input type="file" id="continueFileInput" accept="image/*" multiple style="display:none">
+  <input type="file" id="editFileInput" accept="image/*" multiple style="display:none">
+  <input type="file" id="importFileInput" accept=".json,application/json" style="display:none">
 
   <script>
     'use strict';
-    /* ============================================================
-       My X rebuild v2 (2026-11-19) ― アプリ感バッチ
-       - v1の土台（データ互換・安全性）はそのままに、サイト感の除去に集中
-       - 投稿は右下FAB→全画面の投稿画面に分離（下書きは自動保存）
-       - 詳細は全画面表示、モーダル／シートにスライドアニメーション
-       - タブごとのスクロール位置保持、いいねのポップ、タップ反応の追加
-       - データ互換: DB名 MyXDB v2 / stores tweets,settings / backup v1.0
-       ============================================================ */
-    let db = null;
-    let allTweets = [];
-    let currentUser = {
-      name: localStorage.getItem('myX_name') || '自分',
-      handle: localStorage.getItem('myX_handle') || '@you',
-      avatar: ''
-    };
-    let currentView = 'home';
-    let activeTag = '';
-    let activeReplyTargetId = null;
-    let activeEditId = null;
-    let activeDetailId = null;
-    let lastLikeAnimId = null;
-    let justPostedId = null;
-    let draftReplyTargetId = null;
-    const scrollMem = {};
-    const pendingImages = { tweet: [], reply: [], edit: [] };
-
-    const ICONS = {
-      reply: '<svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg>',
-      retweet: '<svg viewBox="0 0 24 24"><path d="M4.5 3.88l4.42 4.42-1.41 1.41L5.5 7.71V15c0 1.66 1.34 3 3 3h7v2h-7c-2.76 0-5-2.24-5-5V7.71L1.49 9.71.08 8.3 4.5 3.88zM19.5 20.12l-4.42-4.42 1.41-1.41 2.01 2.01V9c0-1.66-1.34-3-3-3h-7V4h7c2.76 0 5 2.24 5 5v7.3l2.01-2.01 1.41 1.41-4.42 4.42z"/></svg>',
-      like: '<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>',
-      bookmark: '<svg viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg>',
-      share: '<svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>'
-    };
-    const DEFAULT_AVATAR_SVG = '<svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
-
-    /* ---------- IndexedDB（Promise化） ---------- */
-    function openDB() {
-      return new Promise((resolve, reject) => {
-        const req = indexedDB.open('MyXDB', 2);
-        req.onupgradeneeded = (e) => {
-          const d = e.target.result;
-          if (!d.objectStoreNames.contains('tweets')) d.createObjectStore('tweets', { keyPath: 'id', autoIncrement: true });
-          if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
+    /* ============ ユーティリティ ============ */
+    const $ = (sel, root) => (root || document).querySelector(sel);
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
-    function idbReq(storeName, mode, fn) {
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction([storeName], mode);
-        const store = tx.objectStore(storeName);
-        const req = fn(store);
-        if (req) {
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => reject(req.error);
-        } else {
-          tx.oncomplete = () => resolve(undefined);
-          tx.onerror = () => reject(tx.error);
-        }
-      });
-    }
-    const idbGetAllTweets = () => idbReq('tweets', 'readonly', s => s.getAll());
-    const idbGetAllSettings = () => idbReq('settings', 'readonly', s => s.getAll());
-    const idbAddTweet = (t) => idbReq('tweets', 'readwrite', s => s.add(t));
-    const idbPutTweet = (t) => idbReq('tweets', 'readwrite', s => s.put(t));
-    const idbDeleteTweet = (id) => idbReq('tweets', 'readwrite', s => s.delete(id));
-    const idbGetSetting = (key) => idbReq('settings', 'readonly', s => s.get(key));
-    const idbPutSetting = (key, value) => idbReq('settings', 'readwrite', s => s.put({ key, value }));
-
-    /* ---------- 小物 ---------- */
-    function formatTweetDate(timestamp, timeFallback, absolute) {
-      if (!timestamp) return timeFallback || '';
-      const d = new Date(timestamp);
-      const p = (n) => String(n).padStart(2, '0');
-      if (absolute) {
-        return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-      }
-      /* 一覧は本家アプリ風の相対表示（絶対日時は詳細のメイン表示だけ） */
-      const now = new Date();
-      const diff = now - d;
-      if (diff < 60 * 1000) return '今';
-      if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + '分前';
-      if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + '時間前';
-      const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-      if (d.getFullYear() === yest.getFullYear() && d.getMonth() === yest.getMonth() && d.getDate() === yest.getDate()) return '昨日';
-      if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日`;
-      return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
-    }
-    function getTweet(id) { return allTweets.find(t => t.id === id) || null; }
-    function childrenOf(id) { return allTweets.filter(t => t.parentId === id).sort((a, b) => a.createdAt - b.createdAt); }
-    function replyCountOf(id) { return allTweets.reduce((n, t) => n + (t.parentId === id ? 1 : 0), 0); }
-    function extractTags(text) {
-      const tags = [];
-      const re = /#([^\s#\u3000]+)/g;
-      let m;
-      while ((m = re.exec(text || '')) !== null) tags.push(m[1]);
-      return tags;
-    }
+    function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* noop */ } }
     let toastTimer = null;
     function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
     }
-    let confirmResolve = null;
-    function showConfirm(message, yesLabel, danger) {
-      return new Promise((resolve) => {
-        confirmResolve = resolve;
-        document.getElementById('confirmMessage').textContent = message;
-        const yes = document.getElementById('confirmYes');
-        yes.textContent = yesLabel || 'OK';
-        yes.classList.toggle('normal', !danger);
-        document.getElementById('confirmSheet').classList.add('show');
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+      return new Promise((resolve, reject) => {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); resolve(); } catch (e) { reject(e); }
+        ta.remove();
       });
     }
-    function settleConfirm(v) {
-      document.getElementById('confirmSheet').classList.remove('show');
-      if (confirmResolve) { confirmResolve(v); confirmResolve = null; }
+    function formatWithTags(text) {
+      return escapeHtml(text).replace(/#([^\s#]+)/g, (m, tag) => '<span class="hashtag" data-tag="' + escapeHtml(tag) + '">#' + escapeHtml(tag) + '</span>');
     }
-    document.getElementById('confirmYes').addEventListener('click', () => settleConfirm(true));
-    document.getElementById('confirmNo').addEventListener('click', () => settleConfirm(false));
-
-    /* ---------- アバター ---------- */
-    function setAvatarInto(el, avatarData) {
-      el.textContent = '';
-      const src = avatarData !== undefined ? avatarData : currentUser.avatar;
-      if (src) {
-        const img = document.createElement('img');
-        img.src = src; img.alt = 'avatar';
-        el.appendChild(img);
-      } else {
-        el.innerHTML = DEFAULT_AVATAR_SVG;
-      }
+    function extractTags(text) {
+      const tags = [];
+      const re = /#([^\s#]+)/g;
+      let m;
+      while ((m = re.exec(String(text || ''))) !== null) tags.push(m[1]);
+      return tags;
     }
-    function renderAllAvatars() {
-      document.querySelectorAll('.my-avatar-container').forEach(el => setAvatarInto(el));
-      setAvatarInto(document.getElementById('settingAvatarContainer'));
+    const WEEK_CHARS = ['日', '月', '火', '水', '木', '金', '土'];
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function formatTimeHHMM(ts) {
+      const d = new Date(ts);
+      return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
     }
-    function initProfileUI() {
-      document.getElementById('settingName').value = currentUser.name;
-      document.getElementById('settingHandle').value = currentUser.handle;
-      document.getElementById('displayProfileName').textContent = currentUser.name;
-      document.getElementById('displayProfileHandle').textContent = currentUser.handle;
+    function dayKeyOf(ts) {
+      const d = new Date(ts);
+      return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
     }
-
-    /* ---------- 本文（タグを安全にリンク化） ---------- */
-    function buildTweetText(text) {
-      const frag = document.createDocumentFragment();
-      const lines = String(text || '').split('\n');
-      lines.forEach((line, li) => {
-        if (li > 0) frag.appendChild(document.createElement('br'));
-        const re = /#([^\s#\u3000]+)/g;
-        let last = 0, m;
-        while ((m = re.exec(line)) !== null) {
-          if (m.index > last) frag.appendChild(document.createTextNode(line.slice(last, m.index)));
-          const span = document.createElement('span');
-          span.className = 'hashtag';
-          span.dataset.action = 'hashtag';
-          span.dataset.tag = m[1];
-          span.textContent = '#' + m[1];
-          frag.appendChild(span);
-          last = m.index + m[0].length;
-        }
-        if (last < line.length) frag.appendChild(document.createTextNode(line.slice(last)));
-      });
-      return frag;
+    function dayLabel(ts) {
+      const d = new Date(ts);
+      return (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WEEK_CHARS[d.getDay()] + '）';
+    }
+    function fullDateTime(ts) {
+      const d = new Date(ts);
+      return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + formatTimeHHMM(ts);
+    }
+    function relativeDay(ts) {
+      const now = new Date();
+      const startOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+      const diff = Math.round((startOf(now) - startOf(new Date(ts))) / 86400000);
+      if (diff === 0) return '今日';
+      if (diff === 1) return '昨日';
+      if (diff === 2) return '一昨日';
+      return '';
+    }
+    function todayKey() { return dayKeyOf(Date.now()); }
+    function toLocalInputValue(ts) {
+      const d = new Date(ts);
+      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    }
+    function fromLocalInputValue(str) {
+      if (!str) return null;
+      const t = new Date(str).getTime();
+      return Number.isFinite(t) ? t : null;
     }
 
-    /* ---------- ツイートカード（全画面共通の1本） ---------- */
-    function makeActionBtn(action, id, icon, count, activeClass) {
-      const btn = document.createElement('button');
-      btn.className = 'action-btn' + (activeClass ? ' ' + activeClass : '');
-      btn.dataset.action = action;
-      btn.dataset.id = id;
-      btn.innerHTML = icon;
-      if (count) {
-        const s = document.createElement('span');
-        s.textContent = count;
-        btn.appendChild(s);
-      }
-      return btn;
-    }
-    function createTweetCard(tweet, opts) {
-      opts = opts || {};
-      const card = document.createElement('div');
-      card.className = 'tweet-card' + (opts.main ? ' main-target-tweet' : '');
-      card.dataset.cardId = tweet.id;
-
-      const col = document.createElement('div');
-      col.className = 'avatar-column';
-      const av = document.createElement('div');
-      av.className = 'avatar';
-      setAvatarInto(av, tweet.userAvatar || '');
-      col.appendChild(av);
-      if (opts.threadLine) {
-        const line = document.createElement('div');
-        line.className = 'thread-line';
-        col.appendChild(line);
-      }
-      card.appendChild(col);
-
-      const body = document.createElement('div');
-      body.className = 'tweet-body';
-
-      const header = document.createElement('div');
-      header.className = 'tweet-header';
-      const nameEl = document.createElement('span');
-      nameEl.className = 'user-name';
-      nameEl.textContent = tweet.userName || currentUser.name;
-      const handleEl = document.createElement('span');
-      handleEl.className = 'user-handle';
-      handleEl.textContent = tweet.userHandle || currentUser.handle;
-      const dateEl = document.createElement('span');
-      dateEl.className = 'tweet-date';
-      dateEl.textContent = formatTweetDate(tweet.createdAt, tweet.time, !!opts.main);
-      if (tweet.createdAt) { dateEl.dataset.ts = tweet.createdAt; dateEl.dataset.main = opts.main ? '1' : ''; }
-      const menuWrap = document.createElement('div');
-      menuWrap.className = 'menu-wrap';
-      const menuBtn = document.createElement('button');
-      menuBtn.className = 'btn-menu';
-      menuBtn.dataset.action = 'menu';
-      menuBtn.dataset.id = tweet.id;
-      menuBtn.textContent = '•••';
-      const menu = document.createElement('div');
-      menu.className = 'dropdown-menu';
-      menu.id = 'menu-' + tweet.id;
-      const editItem = document.createElement('div');
-      editItem.className = 'dropdown-item';
-      editItem.dataset.action = 'edit';
-      editItem.dataset.id = tweet.id;
-      editItem.textContent = '編集する';
-      const delItem = document.createElement('div');
-      delItem.className = 'dropdown-item danger';
-      delItem.dataset.action = 'delete';
-      delItem.dataset.id = tweet.id;
-      delItem.textContent = '削除する';
-      menu.appendChild(editItem);
-      menu.appendChild(delItem);
-      menuWrap.appendChild(menuBtn);
-      menuWrap.appendChild(menu);
-      header.appendChild(nameEl);
-      header.appendChild(handleEl);
-      header.appendChild(dateEl);
-      header.appendChild(menuWrap);
-      body.appendChild(header);
-
-      const textEl = document.createElement('div');
-      textEl.className = 'tweet-text';
-      textEl.appendChild(buildTweetText(tweet.text));
-      body.appendChild(textEl);
-
-      if (Array.isArray(tweet.images) && tweet.images.length) {
-        const grid = document.createElement('div');
-        grid.className = 'tweet-images count-' + Math.min(tweet.images.length, 4);
-        tweet.images.slice(0, 4).forEach((src, idx) => {
-          const img = document.createElement('img');
-          img.src = src;
-          img.alt = 'image';
-          img.dataset.action = 'image';
-          img.dataset.tweetId = tweet.id;
-          img.dataset.idx = idx;
-          grid.appendChild(img);
-        });
-        body.appendChild(grid);
-      }
-
-      const row = document.createElement('div');
-      row.className = 'tweet-actions-row';
-      row.appendChild(makeActionBtn('reply', tweet.id, ICONS.reply, replyCountOf(tweet.id) || '', ''));
-      row.appendChild(makeActionBtn('retweet', tweet.id, ICONS.retweet, tweet.retweetCount || '', tweet.isRetweeted ? 'retweeted' : ''));
-      const likeBtn = makeActionBtn('like', tweet.id, ICONS.like, tweet.likeCount || '', tweet.isLiked ? 'liked' : '');
-      if (lastLikeAnimId === tweet.id && tweet.isLiked) { likeBtn.classList.add('pop'); lastLikeAnimId = null; }
-      row.appendChild(likeBtn);
-      row.appendChild(makeActionBtn('bookmark', tweet.id, ICONS.bookmark, '', tweet.isBookmarked ? 'bookmarked' : ''));
-      row.appendChild(makeActionBtn('share', tweet.id, ICONS.share, '', ''));
-      body.appendChild(row);
-
-      card.appendChild(body);
-      return card;
-    }
-    function emptyState(text) {
-      const d = document.createElement('div');
-      d.className = 'empty-state';
-      d.textContent = text;
-      return d;
-    }
-
-    /* ---------- 描画 ---------- */
-    function renderHome() {
-      renderMemory();
-      const tl = document.getElementById('timeline');
-      tl.textContent = '';
-      const parents = allTweets.filter(t => !t.parentId);
-      parents.sort((a, b) => {
-        const ta = a.isRetweeted && a.retweetedAt ? a.retweetedAt : a.createdAt;
-        const tb = b.isRetweeted && b.retweetedAt ? b.retweetedAt : b.createdAt;
-        return tb - ta;
-      });
-      if (!parents.length) { tl.appendChild(emptyState('まだつぶやきがありません。\n右下の＋ボタンから、思ったことをそのまま放り込んでください。')); return; }
-      parents.forEach(parent => {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'tweet-card-wrapper' + (justPostedId === parent.id ? ' card-enter' : '');
-        if (justPostedId === parent.id) justPostedId = null;
-        if (parent.isRetweeted) {
-          const label = document.createElement('div');
-          label.className = 'retweet-header-label';
-          label.innerHTML = ICONS.retweet;
-          const s = document.createElement('span');
-          s.textContent = '自分がリポストしました';
-          label.appendChild(s);
-          wrapper.appendChild(label);
-        }
-        const kids = childrenOf(parent.id);
-        wrapper.appendChild(createTweetCard(parent, { threadLine: kids.length > 0 }));
-        kids.forEach((kid, i) => wrapper.appendChild(createTweetCard(kid, { threadLine: i < kids.length - 1 })));
-        tl.appendChild(wrapper);
+    /* ============ DB層（v5と同一：MyXV5DB / posts） ============ */
+    let db;
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('MyXV5DB', 1);
+        req.onupgradeneeded = (e) => {
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains('posts')) d.createObjectStore('posts', { keyPath: 'id', autoIncrement: true });
+          if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
+        };
+        req.onsuccess = (e) => { db = e.target.result; resolve(db); };
+        req.onerror = (e) => reject(e.target.error);
       });
     }
-    function renderFlatList(container, tweets, emptyText) {
-      container.textContent = '';
-      if (!tweets.length) { container.appendChild(emptyState(emptyText)); return; }
-      tweets.forEach(t => {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'tweet-card-wrapper';
-        wrapper.appendChild(createTweetCard(t, {}));
-        container.appendChild(wrapper);
+    function dbAll(store) {
+      return new Promise((resolve, reject) => {
+        const req = db.transaction(store, 'readonly').objectStore(store).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = (e) => reject(e.target.error);
       });
     }
-    function renderSearch() {
-      const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      const box = document.getElementById('searchResults');
-      if (!q) { renderFlatList(box, [], 'キーワードや #タグ で検索できます。'); return; }
-      const hits = allTweets.filter(t => (t.text || '').toLowerCase().includes(q))
-        .sort((a, b) => b.createdAt - a.createdAt);
-      renderFlatList(box, hits, '見つかりませんでした。');
-    }
-    function renderBookmarks() {
-      const hits = allTweets.filter(t => t.isBookmarked).sort((a, b) => b.createdAt - a.createdAt);
-      renderFlatList(document.getElementById('bookmarkTimeline'), hits, 'ブックマークしたつぶやきがここに並びます。');
-    }
-    function renderTags() {
-      const bar = document.getElementById('tagListBar');
-      bar.textContent = '';
-      const stats = new Map();
-      allTweets.forEach(t => {
-        extractTags(t.text).forEach(tag => {
-          const s = stats.get(tag) || { count: 0, latest: 0 };
-          s.count++; s.latest = Math.max(s.latest, t.createdAt || 0);
-          stats.set(tag, s);
-        });
-      });
-      const tags = [...stats.entries()].sort((a, b) => b[1].count - a[1].count || b[1].latest - a[1].latest);
-      if (activeTag && !stats.has(activeTag)) activeTag = '';
-      tags.forEach(([tag, s]) => {
-        const pill = document.createElement('button');
-        pill.className = 'tag-pill' + (tag === activeTag ? ' active' : '');
-        pill.dataset.action = 'tag-pill';
-        pill.dataset.tag = tag;
-        const n = document.createElement('span');
-        n.textContent = '#' + tag;
-        const c = document.createElement('span');
-        c.className = 'tag-count';
-        c.textContent = s.count;
-        pill.appendChild(n); pill.appendChild(c);
-        bar.appendChild(pill);
-      });
-      if (!tags.length) bar.appendChild(emptyState('まだタグがありません。\nつぶやきに #タグ を入れると、ここに集まります。'));
-      const box = document.getElementById('tagTimeline');
-      if (!activeTag) { renderFlatList(box, [], tags.length ? 'タグを選ぶと、そのつぶやきだけが並びます。' : ''); return; }
-      const hits = allTweets.filter(t => extractTags(t.text).includes(activeTag))
-        .sort((a, b) => b.createdAt - a.createdAt);
-      renderFlatList(box, hits, '見つかりませんでした。');
-    }
-    function renderMedia() {
-      const grid = document.getElementById('mediaGrid');
-      grid.textContent = '';
-      const items = [];
-      allTweets.forEach(t => (t.images || []).forEach(src => items.push({ tweetId: t.id, src, createdAt: t.createdAt || 0 })));
-      items.sort((a, b) => b.createdAt - a.createdAt);
-      if (!items.length) { grid.appendChild(emptyState('画像つきのつぶやきがここに並びます。')); return; }
-      items.forEach(it => {
-        const d = document.createElement('div');
-        d.className = 'media-item';
-        d.dataset.action = 'media-item';
-        d.dataset.id = it.tweetId;
-        const img = document.createElement('img');
-        img.src = it.src; img.alt = 'media';
-        d.appendChild(img);
-        grid.appendChild(d);
+    function dbPut(store, value) {
+      return new Promise((resolve, reject) => {
+        const req = db.transaction(store, 'readwrite').objectStore(store).put(value);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = (e) => reject(e.target.error);
       });
     }
-    function renderCurrentView() {
-      if (currentView === 'home') renderHome();
-      else if (currentView === 'search') renderSearch();
-      else if (currentView === 'bookmarks') renderBookmarks();
-      else if (currentView === 'tags') renderTags();
-      else if (currentView === 'media') renderMedia();
-      else if (currentView === 'settings') renderStats();
-      if (document.getElementById('detailModal').classList.contains('show') && activeDetailId != null) {
-        if (getTweet(activeDetailId)) renderDetail(activeDetailId);
-        else closeDetail();
-      }
+    function dbDelete(store, key) {
+      return new Promise((resolve, reject) => {
+        const req = db.transaction(store, 'readwrite').objectStore(store).delete(key);
+        req.onsuccess = () => resolve();
+        req.onerror = (e) => reject(e.target.error);
+      });
     }
-    function switchTab(tabId, title) {
-      scrollMem[currentView] = window.scrollY;
-      document.body.classList.remove('chrome-hidden');
-      lastScrollY = 0;
-      currentView = tabId;
-      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-      document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
-      document.getElementById('view-' + tabId).classList.add('active');
-      document.getElementById('headerTitle').textContent = title;
-      document.getElementById('fabCompose').style.display = tabId === 'settings' ? 'none' : 'flex';
-      renderCurrentView();
-      const y = scrollMem[tabId] || 0;
-      requestAnimationFrame(() => window.scrollTo(0, y));
+    async function getSetting(key) {
+      const rows = await dbAll('settings');
+      const row = rows.find(r => r.key === key);
+      return row ? row.value : undefined;
     }
-    function syncScrollLock() {
-      const any = document.querySelector('.modal.show, .confirm-sheet.show');
-      document.body.style.overflow = any ? 'hidden' : '';
-    }
-    function autoResize(ta) {
-      if (!ta) return;
-      ta.style.height = 'auto';
-      ta.style.height = Math.min(ta.scrollHeight, 320) + 'px';
-    }
+    function setSetting(key, value) { return dbPut('settings', { key, value }); }
 
-    /* ---------- 詳細（スレッド） ---------- */
-    function getAncestors(targetId) {
+    /* ============ 状態 ============ */
+    let allPosts = [];
+    let currentView = 'home';
+    let labelFilter = 'all'; // 'all' | 'fav' | タグ文字列
+    let currentDetailId = null;
+    let continueTargetId = null;
+    let editingId = null;
+    let searchTimer = null;
+    let calCursor = null; // Date（月初）
+    const pendingImages = { post: [], continue: [], edit: [] };
+
+    function byId(id) { return allPosts.find(p => p.id === id) || null; }
+    function childrenOf(id) {
+      return allPosts.filter(p => p.parentId === id).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    }
+    function descendantsOf(id) {
       const out = [];
-      let cur = getTweet(targetId);
+      const walk = (pid) => childrenOf(pid).forEach(c => { out.push(c); walk(c.id); });
+      walk(id);
+      return out;
+    }
+    function ancestorsOf(post) {
+      const chain = [];
+      let cur = post;
       const guard = new Set();
-      while (cur && cur.parentId && !guard.has(cur.id)) {
+      while (cur && cur.parentId != null && !guard.has(cur.id)) {
         guard.add(cur.id);
-        const parent = getTweet(cur.parentId);
+        const parent = byId(cur.parentId);
         if (!parent) break;
-        out.unshift(parent);
+        chain.unshift(parent);
         cur = parent;
       }
-      return out;
+      return chain;
     }
-    function appendDescendants(parentId, container, level) {
-      childrenOf(parentId).forEach(reply => {
-        const wrap = document.createElement('div');
-        if (level > 0) {
-          wrap.className = 'nested-reply-wrapper';
-          wrap.style.paddingLeft = Math.min(level * 14, 42) + 'px';
-        }
-        wrap.appendChild(createTweetCard(reply, { threadLine: childrenOf(reply.id).length > 0 }));
-        container.appendChild(wrap);
-        appendDescendants(reply.id, container, level + 1);
-      });
+    async function reloadPosts() {
+      allPosts = await dbAll('posts');
+      allPosts.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
-    function renderDetail(id) {
-      const target = getTweet(id);
-      if (!target) return;
-      activeDetailId = id;
-      const content = document.getElementById('detailModalContent');
-      content.textContent = '';
-      getAncestors(id).forEach(anc => content.appendChild(createTweetCard(anc, { threadLine: true })));
-      content.appendChild(createTweetCard(target, { threadLine: childrenOf(id).length > 0, main: true }));
-      const desc = document.createElement('div');
-      desc.style.marginTop = '8px';
-      appendDescendants(id, desc, 0);
-      content.appendChild(desc);
-    }
-    function openDetail(id) {
-      if (!getTweet(id)) return;
-      renderDetail(id);
-      document.getElementById('detailModal').classList.add('show');
-      syncScrollLock();
-    }
-    function closeDetail() {
-      document.getElementById('detailModal').classList.remove('show');
-      syncScrollLock();
-      activeDetailId = null;
-    }
+    function dayHasPosts(key) { return allPosts.some(p => dayKeyOf(p.createdAt || 0) === key); }
 
-    /* ---------- 画像の取り込み（自動で縮小・圧縮） ---------- */
-    function readAsDataURL(file) {
+    /* ============ 画像処理 ============ */
+    function processImageFile(file) {
       return new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-        r.readAsDataURL(file);
-      });
-    }
-    async function compressImageFile(file) {
-      if (file.type === 'image/gif') return readAsDataURL(file);
-      const url = URL.createObjectURL(file);
-      try {
-        const img = await new Promise((resolve, reject) => {
-          const i = new Image();
-          i.onload = () => resolve(i);
-          i.onerror = reject;
-          i.src = url;
-        });
-        const MAX = 1600;
-        const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
-        if (scale >= 1 && file.size <= 800 * 1024) return await readAsDataURL(file);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.naturalWidth * scale);
-        canvas.height = Math.round(img.naturalHeight * scale);
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        return canvas.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.85);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-    async function squareAvatarFile(file) {
-      const url = URL.createObjectURL(file);
-      try {
-        const img = await new Promise((resolve, reject) => {
-          const i = new Image();
-          i.onload = () => resolve(i);
-          i.onerror = reject;
-          i.src = url;
-        });
-        const side = Math.min(img.naturalWidth, img.naturalHeight);
-        const canvas = document.createElement('canvas');
-        canvas.width = 256; canvas.height = 256;
-        canvas.getContext('2d').drawImage(img,
-          (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side,
-          0, 0, 256, 256);
-        return canvas.toDataURL('image/png');
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-    function renderPreview(kind) {
-      const areaIds = { tweet: 'tweetImagePreviewArea', reply: 'replyImagePreviewArea', edit: 'editImagePreviewArea' };
-      const area = document.getElementById(areaIds[kind]);
-      const list = pendingImages[kind];
-      area.textContent = '';
-      if (!list.length) { area.style.display = 'none'; return; }
-      area.style.display = 'block';
-      const row = document.createElement('div');
-      row.className = 'preview-row';
-      list.forEach((src, idx) => {
-        const box = document.createElement('div');
-        box.className = 'image-preview-container';
-        const img = document.createElement('img');
-        img.src = src; img.alt = 'preview';
-        const btn = document.createElement('button');
-        btn.className = 'btn-remove-preview';
-        btn.dataset.action = 'remove-image';
-        btn.dataset.kind = kind;
-        btn.dataset.index = idx;
-        btn.textContent = '×';
-        box.appendChild(img); box.appendChild(btn);
-        row.appendChild(box);
-      });
-      area.appendChild(row);
-    }
-    async function handleImageFiles(kind, files) {
-      const slots = 4 - pendingImages[kind].length;
-      if (slots <= 0) { showToast('画像は4枚までです'); return; }
-      for (const file of [...files].slice(0, slots)) {
-        try { pendingImages[kind].push(await compressImageFile(file)); }
-        catch (e) { console.error(e); showToast('画像を読み込めませんでした'); }
-      }
-      renderPreview(kind);
-    }
-
-    /* ---------- 投稿・返信・編集・削除 ---------- */
-    function buildTweetData(text, images, parentId) {
-      const now = new Date();
-      const p = (n) => String(n).padStart(2, '0');
-      return {
-        text: text, images: images, time: p(now.getHours()) + ':' + p(now.getMinutes()),
-        createdAt: now.getTime(), userName: currentUser.name, userHandle: currentUser.handle,
-        userAvatar: currentUser.avatar, parentId: parentId || null,
-        likeCount: 0, retweetCount: 0, replyCount: 0,
-        isLiked: false, isRetweeted: false, isBookmarked: false, views: 1, retweetedAt: null
-      };
-    }
-    async function postTweet(text, images, parentId) {
-      const data = buildTweetData(text, images, parentId);
-      data.id = await idbAddTweet(data);
-      allTweets.push(data);
-      if (!parentId) justPostedId = data.id;
-      return data;
-    }
-    function openCompose() {
-      document.getElementById('composeModal').classList.add('show');
-      syncScrollLock();
-      const ta = document.getElementById('tweetInput');
-      autoResize(ta);
-      setTimeout(() => ta.focus(), 60);
-    }
-    function closeCompose() {
-      document.getElementById('composeModal').classList.remove('show');
-      syncScrollLock();
-    }
-    async function submitTweet() {
-      const ta = document.getElementById('tweetInput');
-      const text = ta.value.trim();
-      if (!text && !pendingImages.tweet.length) return;
-      await postTweet(text, [...pendingImages.tweet], null);
-      ta.value = '';
-      autoResize(ta);
-      localStorage.removeItem('myX_draft');
-      pendingImages.tweet = [];
-      renderPreview('tweet');
-      closeCompose();
-      renderCurrentView();
-      buzz(10);
-      showToast('つぶやきました');
-    }
-    function openReply(id) {
-      const t = getTweet(id);
-      if (!t) return;
-      if (draftReplyTargetId !== id) {
-        document.getElementById('replyInput').value = '';
-        pendingImages.reply = [];
-        renderPreview('reply');
-        draftReplyTargetId = id;
-      }
-      activeReplyTargetId = id;
-      setAvatarInto(document.getElementById('replyTargetAvatar'), t.userAvatar || '');
-      document.getElementById('replyTargetName').textContent = t.userName || currentUser.name;
-      document.getElementById('replyTargetHandle').textContent = t.userHandle || currentUser.handle;
-      document.getElementById('replyTargetText').textContent = t.text || '';
-      document.getElementById('replyModal').classList.add('show');
-      syncScrollLock();
-      autoResize(document.getElementById('replyInput'));
-      setTimeout(() => document.getElementById('replyInput').focus(), 50);
-    }
-    function closeReply() {
-      // キャンセルでは下書きを消さない（同じ相手への返信は書きかけが残る）
-      document.getElementById('replyModal').classList.remove('show');
-      syncScrollLock();
-      activeReplyTargetId = null;
-    }
-    async function submitReply() {
-      const ta = document.getElementById('replyInput');
-      const text = ta.value.trim();
-      if ((!text && !pendingImages.reply.length) || activeReplyTargetId == null) return;
-      await postTweet(text, [...pendingImages.reply], activeReplyTargetId);
-      ta.value = '';
-      pendingImages.reply = [];
-      renderPreview('reply');
-      draftReplyTargetId = null;
-      closeReply();
-      renderCurrentView();
-      showToast('返信しました');
-    }
-    function openEdit(id) {
-      const t = getTweet(id);
-      if (!t) return;
-      activeEditId = id;
-      document.getElementById('editInput').value = t.text || '';
-      pendingImages.edit = [...(t.images || [])];
-      renderPreview('edit');
-      document.getElementById('editModal').classList.add('show');
-      syncScrollLock();
-      autoResize(document.getElementById('editInput'));
-    }
-    function closeEdit() {
-      document.getElementById('editModal').classList.remove('show');
-      syncScrollLock();
-      pendingImages.edit = [];
-      activeEditId = null;
-    }
-    async function submitEdit() {
-      const t = getTweet(activeEditId);
-      if (!t) { closeEdit(); return; }
-      const text = document.getElementById('editInput').value.trim();
-      if (!text && !pendingImages.edit.length) { showToast('本文か画像が必要です'); return; }
-      t.text = text;
-      t.images = [...pendingImages.edit];
-      await idbPutTweet(t);
-      closeEdit();
-      renderCurrentView();
-      showToast('編集しました');
-    }
-    function collectDescendantIds(id, out) {
-      out.push(id);
-      childrenOf(id).forEach(k => collectDescendantIds(k.id, out));
-      return out;
-    }
-    async function deleteTweetFlow(id) {
-      const ids = collectDescendantIds(id, []);
-      const extra = ids.length - 1;
-      const ok = await showConfirm(
-        extra > 0 ? `このつぶやきと、返信${extra}件も一緒に削除しますか？` : 'このつぶやきを削除しますか？',
-        '削除する', true);
-      if (!ok) return;
-      for (const delId of ids) await idbDeleteTweet(delId);
-      allTweets = allTweets.filter(t => !ids.includes(t.id));
-      renderCurrentView();
-      showToast('削除しました');
-    }
-    async function toggleField(id, field, countField, onChange) {
-      const t = getTweet(id);
-      if (!t) return;
-      t[field] = !t[field];
-      if (countField) t[countField] = Math.max(0, (t[countField] || 0) + (t[field] ? 1 : -1));
-      if (onChange) onChange(t);
-      await idbPutTweet(t);
-      renderCurrentView();
-    }
-
-    /* ---------- バックアップ／復元（形式は従来と互換） ---------- */
-    async function exportData() {
-      const settings = await idbGetAllSettings();
-      const tweets = [...allTweets].sort((a, b) => (a.id || 0) - (b.id || 0));
-      const backup = {
-        version: '1.0', exportedAt: new Date().toISOString(),
-        localStorage: {
-          myX_name: localStorage.getItem('myX_name') || '自分',
-          myX_handle: localStorage.getItem('myX_handle') || '@you'
-        },
-        settings: settings, tweets: tweets
-      };
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'MyX_backup_' + new Date().toISOString().slice(0, 10) + '.json';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast('バックアップを書き出しました');
-    }
-    function normalizeImportedTweet(raw) {
-      if (!raw || typeof raw !== 'object') return null;
-      const text = typeof raw.text === 'string' ? raw.text : '';
-      const images = Array.isArray(raw.images) ? raw.images.filter(s => typeof s === 'string') : [];
-      if (!text && !images.length) return null;
-      return {
-        text, images,
-        time: typeof raw.time === 'string' ? raw.time : '',
-        createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : Date.now(),
-        userName: typeof raw.userName === 'string' ? raw.userName : currentUser.name,
-        userHandle: typeof raw.userHandle === 'string' ? raw.userHandle : currentUser.handle,
-        userAvatar: typeof raw.userAvatar === 'string' ? raw.userAvatar : '',
-        parentId: typeof raw.parentId === 'number' ? raw.parentId : null,
-        likeCount: raw.likeCount || 0, retweetCount: raw.retweetCount || 0, replyCount: 0,
-        isLiked: !!raw.isLiked, isRetweeted: !!raw.isRetweeted, isBookmarked: !!raw.isBookmarked,
-        views: raw.views || 1, retweetedAt: raw.retweetedAt || null
-      };
-    }
-    async function importData(file) {
-      let data;
-      try { data = JSON.parse(await file.text()); }
-      catch (e) { showToast('ファイルの読み込みに失敗しました'); return; }
-      if (!data || !Array.isArray(data.tweets)) { showToast('無効なバックアップファイルです'); return; }
-      const ok = await showConfirm(`バックアップから復元しますか？\n（同じつぶやきは自動でスキップされます）`, '復元する', false);
-      if (!ok) return;
-      if (data.localStorage) {
-        if (data.localStorage.myX_name) { localStorage.setItem('myX_name', data.localStorage.myX_name); currentUser.name = data.localStorage.myX_name; }
-        if (data.localStorage.myX_handle) { localStorage.setItem('myX_handle', data.localStorage.myX_handle); currentUser.handle = data.localStorage.myX_handle; }
-      }
-      if (Array.isArray(data.settings)) {
-        for (const s of data.settings) {
-          if (s && typeof s.key === 'string') await idbReq('settings', 'readwrite', st => st.put(s));
+        if (!file || !file.type || file.type.indexOf('image/') !== 0) { reject(new Error('not-image')); return; }
+        if (file.type === 'image/gif') {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = reject;
+          r.readAsDataURL(file);
+          return;
         }
-      }
-      const idMap = new Map();
-      const inserted = [];
-      let added = 0, skipped = 0;
-      for (const raw of data.tweets) {
-        const t = normalizeImportedTweet(raw);
-        if (!t) { skipped++; continue; }
-        const oldId = typeof raw.id === 'number' ? raw.id : null;
-        if (oldId != null) {
-          const existing = getTweet(oldId);
-          if (existing && existing.createdAt === t.createdAt && existing.text === t.text) { idMap.set(oldId, oldId); skipped++; continue; }
-          if (!existing && !idMap.has(oldId)) {
-            t.id = oldId;
-            await idbPutTweet(t);
-            idMap.set(oldId, oldId);
-            allTweets.push(t); inserted.push(t); added++;
-            continue;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const MAX = 1600;
+          const w = img.naturalWidth, h = img.naturalHeight;
+          if (Math.max(w, h) <= MAX && file.size <= 800 * 1024) {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = reject;
+            r.readAsDataURL(file);
+            return;
           }
-        }
-        const newId = await idbAddTweet(t);
-        t.id = newId;
-        if (oldId != null) idMap.set(oldId, newId);
-        allTweets.push(t); inserted.push(t); added++;
-      }
-      for (const t of inserted) {
-        if (t.parentId != null) {
-          const mapped = idMap.has(t.parentId) ? idMap.get(t.parentId) : (getTweet(t.parentId) ? t.parentId : null);
-          if (mapped !== t.parentId) { t.parentId = mapped; await idbPutTweet(t); }
-        }
-      }
-      const av = await idbGetSetting('userAvatar');
-      if (av && typeof av.value === 'string') currentUser.avatar = av.value;
-      initProfileUI();
-      renderAllAvatars();
-      renderCurrentView();
-      showToast(`${added}件を取り込みました（重複${skipped}件スキップ）`);
-    }
-
-    /* ---------- イベント（委譲で一括） ---------- */
-    function closeAllMenus(exceptId) {
-      document.querySelectorAll('.dropdown-menu.show').forEach(m => {
-        if (exceptId == null || m.id !== 'menu-' + exceptId) m.classList.remove('show');
+          const scale = MAX / Math.max(w, h);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(w * scale);
+          canvas.height = Math.round(h * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(file.type === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+        img.src = url;
       });
     }
-    document.addEventListener('click', async (e) => {
-      const actionEl = e.target.closest('[data-action]');
-      if (!actionEl) {
-        closeAllMenus(null);
-        if (Date.now() - longPressAt < 500) return;
-        const card = e.target.closest('.tweet-card');
-        if (card && card.dataset.cardId) openDetail(Number(card.dataset.cardId));
+
+    /* ============ 吹き出し ============ */
+    function buildImagesEl(post) {
+      const images = post.images || [];
+      if (!images.length) return null;
+      const grid = document.createElement('div');
+      grid.className = 'bubble-images count-' + Math.min(images.length, 4);
+      images.slice(0, 4).forEach((src, idx) => {
+        const img = document.createElement('img');
+        img.src = src; img.alt = 'image';
+        img.dataset.action = 'image';
+        img.dataset.id = post.id;
+        img.dataset.idx = idx;
+        grid.appendChild(img);
+      });
+      return grid;
+    }
+    function createBubbleRow(post, opts) {
+      opts = opts || {};
+      const row = document.createElement('div');
+      row.className = 'entry-row';
+      row.dataset.postId = post.id;
+      const pill = document.createElement('span');
+      pill.className = 'time-pill';
+      pill.textContent = formatTimeHHMM(post.createdAt || 0);
+      row.appendChild(pill);
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble' + (opts.main ? ' main-target' : '');
+      const text = document.createElement('div');
+      text.className = 'bubble-text';
+      text.innerHTML = formatWithTags(post.text || '');
+      bubble.appendChild(text);
+      const imgs = buildImagesEl(post);
+      if (imgs) bubble.appendChild(imgs);
+      const meta = document.createElement('div');
+      meta.className = 'bubble-meta';
+      let hasMeta = false;
+      if (opts.showDate) {
+        const d = document.createElement('span');
+        d.className = 'bubble-date';
+        d.textContent = fullDateTime(post.createdAt || 0);
+        meta.appendChild(d);
+        hasMeta = true;
+      }
+      if (post.parentId != null && opts.flat) {
+        const chip = document.createElement('span');
+        chip.className = 'cont-chip';
+        chip.textContent = 'つづき';
+        meta.appendChild(chip);
+        hasMeta = true;
+      }
+      if (post.isFavorite) {
+        const fav = document.createElement('span');
+        fav.className = 'fav-mark';
+        fav.textContent = '♥';
+        meta.appendChild(fav);
+        hasMeta = true;
+      }
+      if (hasMeta) bubble.appendChild(meta);
+      row.appendChild(bubble);
+      if (!opts.noOpen) bubble.addEventListener('click', () => openDetail(post.id));
+      return row;
+    }
+    function createEntry(post, opts) {
+      opts = opts || {};
+      const frag = document.createDocumentFragment();
+      frag.appendChild(createBubbleRow(post, opts));
+      if (!opts.flat) {
+        const kids = childrenOf(post.id);
+        if (kids.length) {
+          const nest = document.createElement('div');
+          nest.className = 'nested-cont';
+          kids.slice(0, 2).forEach(k => nest.appendChild(createBubbleRow(k, {})));
+          if (kids.length > 2) {
+            const more = document.createElement('div');
+            more.className = 'more-cont';
+            more.textContent = 'ほか ' + (kids.length - 2) + ' 件のつづき';
+            nest.appendChild(more);
+          }
+          frag.appendChild(nest);
+        }
+      }
+      return frag;
+    }
+    function groupByDay(posts) {
+      const map = new Map();
+      posts.forEach(p => {
+        const key = dayKeyOf(p.createdAt || 0);
+        if (!map.has(key)) map.set(key, { key, ts: p.createdAt || 0, posts: [] });
+        map.get(key).posts.push(p);
+      });
+      const groups = [...map.values()];
+      groups.forEach(g => g.posts.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
+      groups.sort((a, b) => {
+        const da = new Date(a.key.replace(/-/g, '/')).getTime();
+        const dbv = new Date(b.key.replace(/-/g, '/')).getTime();
+        return dbv - da;
+      });
+      return groups;
+    }
+    function renderDayGroups(container, posts, opts) {
+      opts = opts || {};
+      container.textContent = '';
+      if (!posts.length) {
+        const e = document.createElement('div');
+        e.className = 'empty-state';
+        e.textContent = opts.emptyText || 'まだ何もありません。';
+        container.appendChild(e);
         return;
       }
-      const action = actionEl.dataset.action;
-      const id = actionEl.dataset.id != null ? Number(actionEl.dataset.id) : null;
-      switch (action) {
-        case 'go-home':
-          if (currentView === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
-          else switchTab('home', 'ホーム');
-          break;
-        case 'tab': switchTab(actionEl.dataset.tab, actionEl.dataset.title); break;
-        case 'open-compose': openCompose(); break;
-        case 'close-compose': closeCompose(); break;
-        case 'submit-tweet': await submitTweet(); break;
-        case 'pick-images': document.getElementById(actionEl.dataset.kind + 'FileInput').click(); break;
-        case 'remove-image': pendingImages[actionEl.dataset.kind].splice(Number(actionEl.dataset.index), 1); renderPreview(actionEl.dataset.kind); break;
-        case 'menu': {
-          const menu = document.getElementById('menu-' + id);
-          const willShow = !menu.classList.contains('show');
-          closeAllMenus(null);
-          if (willShow) menu.classList.add('show');
-          break;
+      groupByDay(posts).forEach(g => {
+        const group = document.createElement('section');
+        group.className = 'day-group';
+        group.id = 'day-' + g.key;
+        const head = document.createElement('div');
+        head.className = 'day-head';
+        const title = document.createElement('span');
+        title.className = 'day-title';
+        title.textContent = dayLabel(g.ts);
+        head.appendChild(title);
+        const rel = relativeDay(g.ts);
+        if (rel) {
+          const r = document.createElement('span');
+          r.className = 'day-rel';
+          r.textContent = rel;
+          head.appendChild(r);
         }
-        case 'edit': closeAllMenus(null); openEdit(id); break;
-        case 'delete': closeAllMenus(null); await deleteTweetFlow(id); break;
-        case 'reply': openReply(id); break;
-        case 'close-reply': closeReply(); break;
-        case 'submit-reply': await submitReply(); break;
-        case 'close-edit': closeEdit(); break;
-        case 'submit-edit': await submitEdit(); break;
-        case 'like': await toggleField(id, 'isLiked', 'likeCount', t => { if (t.isLiked) { lastLikeAnimId = t.id; buzz(10); } }); break;
-        case 'retweet': await toggleField(id, 'isRetweeted', 'retweetCount', t => { t.retweetedAt = t.isRetweeted ? Date.now() : null; }); break;
-        case 'bookmark': await toggleField(id, 'isBookmarked', null); break;
-        case 'share': {
-          const t = getTweet(id);
-          if (t && navigator.clipboard) {
-            try { await navigator.clipboard.writeText(t.text || ''); showToast('つぶやき本文をコピーしました'); }
-            catch (err) { showToast('コピーできませんでした'); }
-          }
-          break;
-        }
-        case 'hashtag':
-          activeTag = actionEl.dataset.tag;
-          switchTab('tags', 'タグ');
-          break;
-        case 'tag-pill': {
-          const tag = actionEl.dataset.tag;
-          activeTag = (activeTag === tag) ? '' : tag;
-          renderTags();
-          break;
-        }
-        case 'image': openViewer(Number(actionEl.dataset.tweetId), Number(actionEl.dataset.idx || 0)); break;
-        case 'viewer-prev': stepViewer(-1); break;
-        case 'viewer-next': stepViewer(1); break;
-        case 'viewer-zoom': document.getElementById('imageModalImg').classList.toggle('zoomed'); break;
-        case 'close-image': closeViewer(); break;
-        case 'media-item': openDetail(id); break;
-        case 'close-detail': closeDetail(); break;
-        case 'pick-avatar': document.getElementById('avatarFileInput').click(); break;
-        case 'export': await exportData(); break;
-        case 'export-text': await exportTextData(); break;
-        case 'font-size': applyFontSize(actionEl.dataset.size); break;
-        case 'import': document.getElementById('importFileInput').click(); break;
-        case 'memory-dismiss': dismissMemory(); break;
-        case 'sheet-close': closeActionSheet(); break;
-        case 'sheet-reply': { const sid = sheetTargetId; closeActionSheet(); if (sid != null) openReply(sid); break; }
-        case 'sheet-copy': { const sid = sheetTargetId; closeActionSheet(); if (sid != null) await copyTweetText(sid); break; }
-        case 'sheet-bookmark': { const sid = sheetTargetId; closeActionSheet(); if (sid != null) await toggleField(sid, 'isBookmarked', null); break; }
-        case 'sheet-edit': { const sid = sheetTargetId; closeActionSheet(); if (sid != null) openEdit(sid); break; }
-        case 'sheet-delete': { const sid = sheetTargetId; closeActionSheet(); if (sid != null) await deleteTweetFlow(sid); break; }
-      }
-      if (!['menu'].includes(action)) closeAllMenus(action === 'menu' ? id : null);
-      syncScrollLock();
-    });
-    document.getElementById('detailModal').addEventListener('click', (e) => {
-      if (e.target.id === 'detailModal') closeDetail();
-    });
-    document.getElementById('composeModal').addEventListener('click', (e) => {
-      if (e.target.id === 'composeModal') closeCompose();
-    });
-    document.getElementById('tweetFileInput').addEventListener('change', async (e) => { await handleImageFiles('tweet', e.target.files); e.target.value = ''; });
-    document.getElementById('replyFileInput').addEventListener('change', async (e) => { await handleImageFiles('reply', e.target.files); e.target.value = ''; });
-    document.getElementById('editFileInput').addEventListener('change', async (e) => { await handleImageFiles('edit', e.target.files); e.target.value = ''; });
-    document.getElementById('avatarFileInput').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-      try {
-        const dataUrl = await squareAvatarFile(file);
-        currentUser.avatar = dataUrl;
-        await idbPutSetting('userAvatar', dataUrl);
-        renderAllAvatars();
-        showToast('アバターを変更しました');
-      } catch (err) { console.error(err); showToast('画像を読み込めませんでした'); }
-    });
-    document.getElementById('importFileInput').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      e.target.value = '';
-      if (file) await importData(file);
-    });
-    let searchTimer = null;
-    document.getElementById('searchInput').addEventListener('input', () => {
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(renderSearch, 150);
-    });
-    ['tweetInput', 'replyInput', 'editInput'].forEach(tid => {
-      const el = document.getElementById(tid);
-      el.addEventListener('input', () => autoResize(el));
-    });
-    document.getElementById('tweetInput').addEventListener('input', (e) => {
-      localStorage.setItem('myX_draft', e.target.value);
-    });
-    document.getElementById('settingName').addEventListener('input', saveProfile);
-    document.getElementById('settingHandle').addEventListener('input', saveProfile);
-    function saveProfile() {
-      currentUser.name = document.getElementById('settingName').value || '自分';
-      currentUser.handle = document.getElementById('settingHandle').value || '@you';
-      document.getElementById('displayProfileName').textContent = currentUser.name;
-      document.getElementById('displayProfileHandle').textContent = currentUser.handle;
-      localStorage.setItem('myX_name', currentUser.name);
-      localStorage.setItem('myX_handle', currentUser.handle);
-    }
-
-    /* ---------- 起動 ---------- */
-    (async function init() {
-      try {
-        db = await openDB();
-        allTweets = (await idbGetAllTweets()) || [];
-        const av = await idbGetSetting('userAvatar');
-        if (av && typeof av.value === 'string') currentUser.avatar = av.value;
-      } catch (err) {
-        console.error(err);
-        showToast('データベースを開けませんでした');
-      }
-      initProfileUI();
-      renderAllAvatars();
-      applyFontSize(localStorage.getItem('myX_fontsize') || 'm');
-      const draft = localStorage.getItem('myX_draft');
-      if (draft) {
-        const ta = document.getElementById('tweetInput');
-        ta.value = draft;
-        autoResize(ta);
-      }
-      renderHome();
-    })();
-    /* ---------- v4の追加機能 ---------- */
-    /* 小さな触覚フィードバック（対応端末のみ） */
-    function buzz(ms) {
-      try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* 非対応は無視 */ }
-    }
-    async function copyTweetText(id) {
-      const t = getTweet(id);
-      if (t && navigator.clipboard) {
-        try { await navigator.clipboard.writeText(t.text || ''); showToast('つぶやき本文をコピーしました'); }
-        catch (err) { showToast('コピーできませんでした'); }
-      }
-    }
-
-    /* 画像ビューア：同じつぶやきの画像を前後移動できる */
-    const viewer = { list: [], idx: 0 };
-    function openViewer(tweetId, idx) {
-      const t = getTweet(tweetId);
-      if (!t || !Array.isArray(t.images) || !t.images.length) return;
-      viewer.list = t.images.slice(0, 4);
-      viewer.idx = Math.min(Math.max(idx || 0, 0), viewer.list.length - 1);
-      updateViewer();
-      document.getElementById('imageModal').classList.add('show');
-      syncScrollLock();
-    }
-    function updateViewer() {
-      const img = document.getElementById('imageModalImg');
-      img.src = viewer.list[viewer.idx] || '';
-      img.classList.remove('zoomed');
-      const multi = viewer.list.length > 1;
-      document.getElementById('viewerCounter').textContent = multi ? `${viewer.idx + 1} / ${viewer.list.length}` : '';
-      document.querySelector('.viewer-nav.prev').style.display = multi ? 'flex' : 'none';
-      document.querySelector('.viewer-nav.next').style.display = multi ? 'flex' : 'none';
-    }
-    function stepViewer(d) {
-      if (!viewer.list.length) return;
-      viewer.idx = (viewer.idx + d + viewer.list.length) % viewer.list.length;
-      updateViewer();
-    }
-    function closeViewer() {
-      document.getElementById('imageModal').classList.remove('show');
-      document.getElementById('imageModalImg').classList.remove('zoomed');
-      syncScrollLock();
-    }
-    /* ビューア内のスワイプで前後移動 */
-    (() => {
-      const modal = document.getElementById('imageModal');
-      let sx = null;
-      modal.addEventListener('touchstart', (e) => { sx = e.changedTouches[0].clientX; }, { passive: true });
-      modal.addEventListener('touchend', (e) => {
-        if (sx == null) return;
-        const dx = e.changedTouches[0].clientX - sx;
-        sx = null;
-        if (document.getElementById('imageModalImg').classList.contains('zoomed')) return;
-        if (dx < -48) stepViewer(1);
-        else if (dx > 48) stepViewer(-1);
-      }, { passive: true });
-    })();
-
-    /* 長押しクイックアクションシート */
-    let sheetTargetId = null;
-    let longPressAt = 0;
-    function openActionSheet(id) {
-      const t = getTweet(id);
-      if (!t) return;
-      sheetTargetId = id;
-      longPressAt = Date.now();
-      const preview = document.getElementById('sheetPreview');
-      preview.textContent = (t.text || '（画像のつぶやき）').slice(0, 60);
-      document.getElementById('sheetBookmarkBtn').textContent = t.isBookmarked ? 'ブックマークを外す' : 'ブックマークする';
-      document.getElementById('actionSheet').classList.add('show');
-      syncScrollLock();
-      buzz(15);
-    }
-    function closeActionSheet() {
-      document.getElementById('actionSheet').classList.remove('show');
-      sheetTargetId = null;
-      syncScrollLock();
-    }
-    document.getElementById('actionSheet').addEventListener('click', (e) => {
-      if (e.target.id === 'actionSheet') closeActionSheet();
-    });
-    (() => {
-      let timer = null, startX = 0, startY = 0;
-      const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
-      document.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('[data-action], button, a, input, textarea, .modal, .confirm-sheet')) return;
-        const card = e.target.closest('.tweet-card');
-        if (!card || !card.dataset.cardId) return;
-        startX = e.clientX; startY = e.clientY;
-        const id = Number(card.dataset.cardId);
-        timer = setTimeout(() => { timer = null; openActionSheet(id); }, 550);
+        group.appendChild(head);
+        g.posts.forEach(p => group.appendChild(createEntry(p, opts)));
+        container.appendChild(group);
       });
-      document.addEventListener('pointermove', (e) => {
-        if (timer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) cancel();
-      }, { passive: true });
-      document.addEventListener('pointerup', cancel);
-      document.addEventListener('pointercancel', cancel);
-      document.addEventListener('scroll', cancel, { passive: true });
-    })();
+    }
 
-    /* 過去のつぶやき（ホーム上部のメモリーカード） */
-    function memoryKeyOf(d) { return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
-    function pickMemory() {
+    /* ============ ホーム（ラベル・週ストリップ・メモリー） ============ */
+    function tagCounts() {
+      const map = new Map();
+      allPosts.forEach(p => extractTags(p.text || '').forEach(t => map.set(t, (map.get(t) || 0) + 1)));
+      return [...map.entries()].sort((a, b) => b[1] - a[1]);
+    }
+    function renderLabelTabs() {
+      const box = document.getElementById('labelTabs');
+      box.textContent = '';
+      const defs = [{ key: 'all', label: 'すべて' }, { key: 'fav', label: 'お気に入り' }];
+      tagCounts().forEach(([tag]) => defs.push({ key: tag, label: '#' + tag }));
+      defs.forEach(d => {
+        const b = document.createElement('button');
+        b.className = 'label-tab' + (labelFilter === d.key ? ' active' : '');
+        b.dataset.action = 'label-tab';
+        b.dataset.filter = d.key;
+        b.textContent = d.label;
+        box.appendChild(b);
+      });
+    }
+    function renderWeekStrip() {
+      const box = document.getElementById('weekDays');
+      box.textContent = '';
       const now = new Date();
-      if (localStorage.getItem('myX_memory_dismissed') === memoryKeyOf(now)) return null;
-      const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-      const past = allTweets.filter(t => !t.parentId && t.createdAt && t.createdAt < startToday);
-      if (!past.length) return null;
-      const sameDay = past.filter(t => {
-        const d = new Date(t.createdAt);
-        return d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i);
+        const key = dayKeyOf(d.getTime());
+        const btn = document.createElement('button');
+        btn.className = 'week-day' + (key === todayKey() ? ' today' : '') + (dayHasPosts(key) ? ' has-posts' : '');
+        btn.dataset.action = 'week-day';
+        btn.dataset.day = key;
+        const wd = document.createElement('span');
+        wd.className = 'wd';
+        wd.textContent = WEEK_CHARS[d.getDay()];
+        const wn = document.createElement('span');
+        wn.className = 'wn';
+        wn.textContent = d.getDate();
+        btn.appendChild(wd);
+        btn.appendChild(wn);
+        box.appendChild(btn);
+      }
+    }
+    function jumpToDay(key) {
+      if (labelFilter !== 'all') { labelFilter = 'all'; renderHome(); }
+      const el = document.getElementById('day-' + key);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        showToast('この日はまだ書いてないよ');
+      }
+    }
+    function filteredHomePosts() {
+      if (labelFilter === 'all') return allPosts.filter(p => p.parentId == null);
+      if (labelFilter === 'fav') return allPosts.filter(p => p.isFavorite);
+      return allPosts.filter(p => extractTags(p.text || '').includes(labelFilter));
+    }
+    function renderHome() {
+      renderLabelTabs();
+      renderWeekStrip();
+      renderMemory();
+      const flat = labelFilter !== 'all';
+      renderDayGroups(document.getElementById('timeline'), filteredHomePosts(), {
+        flat,
+        showDate: false,
+        emptyText: labelFilter === 'fav'
+          ? 'お気に入りはまだありません。\n長押しで「お気に入りにしまう」ができます。'
+          : (labelFilter === 'all'
+            ? 'まだ何もありません。\n右下の ＋ から、最初の一枚をしまおう。'
+            : 'このラベルはまだありません。')
+      });
+    }
+    function pickMemoryPost() {
+      if (!allPosts.length) return null;
+      const now = new Date();
+      const sameDay = allPosts.filter(p => {
+        const d = new Date(p.createdAt || 0);
+        return d.getMonth() === now.getMonth() && d.getDate() === now.getDate() && d.getFullYear() !== now.getFullYear();
       });
       if (sameDay.length) {
-        const t = sameDay[sameDay.length - 1];
-        const years = now.getFullYear() - new Date(t.createdAt).getFullYear();
-        return { tweet: t, label: years > 0 ? `${years}年前の今日` : '去年の今日' };
+        sameDay.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        const years = now.getFullYear() - new Date(sameDay[0].createdAt).getFullYear();
+        return { post: sameDay[0], label: years + '年前の今日' };
       }
-      const old = past.filter(t => startToday - t.createdAt > 30 * 86400000);
+      const old = allPosts.filter(p => now - (p.createdAt || 0) >= 30 * 24 * 3600 * 1000);
       if (!old.length) return null;
-      const seed = now.getFullYear() * 372 + (now.getMonth() + 1) * 31 + now.getDate();
-      return { tweet: old[seed % old.length], label: '過去のつぶやき' };
+      const seed = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+      const picked = old[seed % old.length];
+      const days = Math.floor((now - (picked.createdAt || 0)) / (24 * 3600 * 1000));
+      return { post: picked, label: days + '日前のつぶやき' };
     }
     function renderMemory() {
       const slot = document.getElementById('memorySlot');
-      if (!slot) return;
       slot.textContent = '';
-      const mem = pickMemory();
+      if (labelFilter !== 'all') return;
+      if (localStorage.getItem('myx5_memory_dismissed') === todayKey()) return;
+      const mem = pickMemoryPost();
       if (!mem) return;
       const wrap = document.createElement('div');
       wrap.className = 'memory-wrap';
@@ -1740,144 +1161,820 @@
       label.textContent = '✦ ' + mem.label;
       const close = document.createElement('button');
       close.className = 'memory-close';
-      close.dataset.action = 'memory-dismiss';
       close.textContent = '✕';
-      close.setAttribute('aria-label', '今日は閉じる');
+      close.dataset.action = 'memory-dismiss';
       head.appendChild(label);
       head.appendChild(close);
       wrap.appendChild(head);
-      wrap.appendChild(createTweetCard(mem.tweet, {}));
+      wrap.appendChild(createBubbleRow(mem.post, { showDate: true }));
       slot.appendChild(wrap);
     }
-    function dismissMemory() {
-      localStorage.setItem('myX_memory_dismissed', memoryKeyOf(new Date()));
-      renderMemory();
+
+    /* ============ カレンダー ============ */
+    function renderCalendar() {
+      if (!calCursor) {
+        const n = new Date();
+        calCursor = new Date(n.getFullYear(), n.getMonth(), 1);
+      }
+      document.getElementById('calTitle').textContent = calCursor.getFullYear() + '年' + (calCursor.getMonth() + 1) + '月';
+      const grid = document.getElementById('calGrid');
+      grid.textContent = '';
+      WEEK_CHARS.forEach(w => {
+        const el = document.createElement('div');
+        el.className = 'cal-wd';
+        el.textContent = w;
+        grid.appendChild(el);
+      });
+      const year = calCursor.getFullYear(), month = calCursor.getMonth();
+      const firstDow = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      for (let i = 0; i < firstDow; i++) {
+        const blank = document.createElement('span');
+        grid.appendChild(blank);
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const ts = new Date(year, month, d).getTime();
+        const key = dayKeyOf(ts);
+        const btn = document.createElement('button');
+        btn.className = 'cal-day' + (key === todayKey() ? ' today' : '') + (dayHasPosts(key) ? ' has-posts' : '');
+        btn.dataset.action = 'cal-day';
+        btn.dataset.day = key;
+        btn.textContent = d;
+        grid.appendChild(btn);
+      }
+    }
+    function openCalendar() {
+      calCursor = null;
+      renderCalendar();
+      document.getElementById('calendarModal').classList.add('show');
+    }
+    function closeCalendar() { document.getElementById('calendarModal').classList.remove('show'); }
+
+    /* ============ 検索・メディア ============ */
+    function renderSearch() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const results = q ? allPosts.filter(p => (p.text || '').toLowerCase().includes(q)) : [];
+      renderDayGroups(document.getElementById('searchResults'), results, {
+        flat: true, showDate: true,
+        emptyText: q ? '見つかりませんでした。' : '言葉を入れると、つぶやきを探します。'
+      });
+    }
+    function renderMedia() {
+      const grid = document.getElementById('mediaGrid');
+      grid.textContent = '';
+      const items = [];
+      allPosts.forEach(p => (p.images || []).forEach(src => items.push({ postId: p.id, src, createdAt: p.createdAt || 0 })));
+      items.sort((a, b) => b.createdAt - a.createdAt);
+      if (!items.length) {
+        const e = document.createElement('div');
+        e.className = 'empty-state';
+        e.style.gridColumn = '1 / -1';
+        e.textContent = '画像つきのつぶやきがここに並びます。';
+        grid.appendChild(e);
+        return;
+      }
+      items.forEach(it => {
+        const d = document.createElement('div');
+        d.className = 'media-item';
+        d.dataset.action = 'media-item';
+        d.dataset.id = it.postId;
+        const img = document.createElement('img');
+        img.src = it.src; img.alt = 'media';
+        d.appendChild(img);
+        grid.appendChild(d);
+      });
     }
 
-    /* 設定：あなたの記録 */
-    function statRow(label, valueHtml) {
-      const row = document.createElement('div');
-      row.className = 'settings-item stats-row';
-      const l = document.createElement('span');
-      l.className = 'stats-label';
-      l.textContent = label;
-      const v = document.createElement('span');
-      v.className = 'stats-value';
-      v.innerHTML = valueHtml;
-      row.appendChild(l);
-      row.appendChild(v);
-      return row;
+    /* ============ 設定・統計 ============ */
+    function dayStats() {
+      const days = new Set();
+      allPosts.forEach(p => days.add(dayKeyOf(p.createdAt || 0)));
+      let streak = 0;
+      const cur = new Date();
+      for (;;) {
+        const key = dayKeyOf(cur.getTime());
+        if (days.has(key)) { streak++; cur.setDate(cur.getDate() - 1); }
+        else if (streak === 0) { cur.setDate(cur.getDate() - 1); if (days.has(dayKeyOf(cur.getTime()))) continue; break; }
+        else break;
+      }
+      return { recordedDays: days.size, streak };
     }
-    async function renderStats() {
+    function renderStats() {
       const list = document.getElementById('statsList');
-      if (!list) return;
       list.textContent = '';
       const now = new Date();
-      const total = allTweets.length;
-      const replies = allTweets.filter(t => t.parentId).length;
-      const thisMonth = allTweets.filter(t => {
-        const d = new Date(t.createdAt);
+      const thisMonth = allPosts.filter(p => {
+        const d = new Date(p.createdAt || 0);
         return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
       }).length;
-      const daySet = new Set(allTweets.map(t => memoryKeyOf(new Date(t.createdAt))));
-      let streak = 0;
-      const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      if (!daySet.has(memoryKeyOf(cursor))) cursor.setDate(cursor.getDate() - 1);
-      while (daySet.has(memoryKeyOf(cursor))) { streak++; cursor.setDate(cursor.getDate() - 1); }
-      const tagCounts = {};
-      allTweets.forEach(t => {
-        const found = String(t.text || '').match(/#([^\s#　]+)/g) || [];
-        found.forEach(tag => { tagCounts[tag] = (tagCounts[tag] || 0) + 1; });
+      const contCount = allPosts.filter(p => p.parentId != null).length;
+      const photoCount = allPosts.reduce((n, p) => n + (p.images || []).length, 0);
+      const st = dayStats();
+      const rows = [
+        ['つぶやき総数', '<b>' + allPosts.length + '</b> <small>（うち つづき ' + contCount + '）</small>'],
+        ['今月のつぶやき', '<b>' + thisMonth + '</b>'],
+        ['連続記録', '<b>' + st.streak + '</b> <small>日</small>'],
+        ['記録した日数', '<b>' + st.recordedDays + '</b> <small>日</small>'],
+        ['写真の枚数', '<b>' + photoCount + '</b> <small>枚</small>']
+      ];
+      const tags = tagCounts().slice(0, 3);
+      if (tags.length) rows.push(['よく使うラベル', tags.map(([t, c]) => '#' + escapeHtml(t) + ' <small>(' + c + ')</small>').join(' ')]);
+      rows.push(['保存容量', '<span id="statsStorage">…</span>']);
+      rows.forEach(([label, html]) => {
+        const item = document.createElement('div');
+        item.className = 'settings-item';
+        const row = document.createElement('div');
+        row.className = 'stats-row';
+        const l = document.createElement('span');
+        l.className = 'stats-label';
+        l.textContent = label;
+        const v = document.createElement('span');
+        v.className = 'stats-value';
+        v.innerHTML = html;
+        row.appendChild(l);
+        row.appendChild(v);
+        item.appendChild(row);
+        list.appendChild(item);
       });
-      const topTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]).slice(0, 3);
-      const imageCount = allTweets.reduce((n, t) => n + (Array.isArray(t.images) ? t.images.length : 0), 0);
-      list.appendChild(statRow('総つぶやき数', `${total} <small>件（うち返信 ${replies}）</small>`));
-      list.appendChild(statRow('今月のつぶやき', `${thisMonth} <small>件</small>`));
-      list.appendChild(statRow('連続つぶやき', `${streak} <small>日</small>`));
-      list.appendChild(statRow('記録した日数', `${daySet.size} <small>日</small>`));
-      list.appendChild(statRow('写真', `${imageCount} <small>枚</small>`));
-      list.appendChild(statRow('よく使うタグ', topTags.length ? topTags.map(([tag, c]) => `${tag} <small>×${c}</small>`).join('　') : '<small>まだありません</small>'));
-      const usageRow = statRow('保存容量', '<small>計測中…</small>');
-      list.appendChild(usageRow);
-      try {
-        if (navigator.storage && navigator.storage.estimate) {
-          const est = await navigator.storage.estimate();
-          const mb = est.usage ? (est.usage / 1048576) : 0;
-          usageRow.querySelector('.stats-value').textContent = mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(mb * 1024))} KB`;
-        } else {
-          usageRow.querySelector('.stats-value').innerHTML = '<small>不明</small>';
-        }
-      } catch (e) {
-        usageRow.querySelector('.stats-value').innerHTML = '<small>不明</small>';
+      if (navigator.storage && navigator.storage.estimate) {
+        navigator.storage.estimate().then(est => {
+          const el = document.getElementById('statsStorage');
+          if (el && est && est.usage != null) el.innerHTML = '<b>' + (est.usage / 1048576).toFixed(1) + '</b> <small>MB</small>';
+        }).catch(() => { /* noop */ });
+      }
+      document.getElementById('pinState').textContent = pinStored ? '設定済み' : '未設定';
+    }
+    function applyFontSize() {
+      const size = localStorage.getItem('myx5_fontsize') || 'm';
+      document.body.classList.remove('fs-s', 'fs-l');
+      if (size === 's') document.body.classList.add('fs-s');
+      if (size === 'l') document.body.classList.add('fs-l');
+      document.querySelectorAll('#fontSizeControl .segmented-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.size === size);
+      });
+    }
+    function renderAll() {
+      renderHome();
+      renderSearch();
+      renderMedia();
+      renderStats();
+    }
+
+    /* ============ 画面切替 ============ */
+    function showView(name) {
+      currentView = name;
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + name).classList.add('active');
+      const isHome = name === 'home';
+      document.getElementById('weekStrip').style.display = isHome ? '' : 'none';
+      document.getElementById('labelTabs').style.display = isHome ? '' : 'none';
+      document.getElementById('fab').style.display = isHome ? '' : 'none';
+      window.scrollTo(0, 0);
+    }
+
+    /* ============ 詳細 ============ */
+    function renderDetail() {
+      const container = document.getElementById('detailContent');
+      container.textContent = '';
+      const post = byId(currentDetailId);
+      if (!post) return;
+      ancestorsOf(post).forEach(a => container.appendChild(createBubbleRow(a, {})));
+      container.appendChild(createBubbleRow(post, { main: true, showDate: true, noOpen: true }));
+      const kids = childrenOf(post.id);
+      if (kids.length) {
+        const label = document.createElement('div');
+        label.className = 'detail-section-label';
+        label.textContent = 'つづき';
+        container.appendChild(label);
+        kids.forEach(c => container.appendChild(createEntry(c, {})));
+      }
+      document.getElementById('detailFavBtn').textContent = post.isFavorite ? 'お気に入りから出す' : 'お気に入りにしまう';
+    }
+    function openDetail(id) {
+      if (!byId(id)) return;
+      currentDetailId = id;
+      renderDetail();
+      document.getElementById('detailModal').classList.add('show');
+    }
+    function closeDetail() {
+      document.getElementById('detailModal').classList.remove('show');
+      currentDetailId = null;
+    }
+    function refreshDetailIfOpen() {
+      if (currentDetailId != null && document.getElementById('detailModal').classList.contains('show')) {
+        if (!byId(currentDetailId)) { closeDetail(); return; }
+        renderDetail();
       }
     }
 
-    /* 日記としてのテキスト書き出し */
-    async function exportTextData() {
-      const tweets = [...allTweets].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-      const lines = [`My X 日記（${tweets.length}件）`, ''];
-      let lastDay = '';
-      for (const t of tweets) {
-        const abs = formatTweetDate(t.createdAt, t.time, true);
-        const day = abs.slice(0, 10);
-        if (day !== lastDay) { lines.push('', `■ ${day}`); lastDay = day; }
-        lines.push(`［${abs.slice(11)}］${t.parentId ? '（返信）' : ''} ${t.text || ''}`);
-        if (Array.isArray(t.images) && t.images.length) lines.push(`　（画像 ${t.images.length}枚）`);
+    /* ============ 投稿・つづき・編集 ============ */
+    function updateCharCount(kind) {
+      const map = { post: ['postInput', 'charCount'], continue: ['continueInput', 'continueCharCount'], edit: ['editInput', 'editCharCount'] };
+      const pair = map[kind];
+      if (!pair) return;
+      const len = document.getElementById(pair[0]).value.length;
+      document.getElementById(pair[1]).textContent = len ? len + ' 文字' : '';
+    }
+    function renderPreviews(kind) {
+      const areaId = { post: 'postImagePreviewArea', continue: 'continueImagePreviewArea', edit: 'editImagePreviewArea' }[kind];
+      const area = document.getElementById(areaId);
+      area.textContent = '';
+      pendingImages[kind].forEach((src, idx) => {
+        const item = document.createElement('div');
+        item.className = 'preview-item';
+        const img = document.createElement('img');
+        img.src = src; img.alt = 'preview';
+        const btn = document.createElement('button');
+        btn.className = 'btn-remove-preview';
+        btn.textContent = '✕';
+        btn.dataset.action = 'remove-image';
+        btn.dataset.kind = kind;
+        btn.dataset.idx = idx;
+        item.appendChild(img);
+        item.appendChild(btn);
+        area.appendChild(item);
+      });
+    }
+    async function handleImageFiles(kind, files) {
+      const room = 4 - pendingImages[kind].length;
+      if (room <= 0) { showToast('画像は4枚までです'); return; }
+      const list = [...files].slice(0, room);
+      for (const f of list) {
+        try { pendingImages[kind].push(await processImageFile(f)); }
+        catch (e) { showToast('読み込めない画像がありました'); }
       }
-      const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      renderPreviews(kind);
+    }
+    function openCompose() {
+      const saved = localStorage.getItem('myx5_draft');
+      if (saved && !document.getElementById('postInput').value) document.getElementById('postInput').value = saved;
+      document.getElementById('postWhen').value = toLocalInputValue(Date.now());
+      updateCharCount('post');
+      document.getElementById('composeModal').classList.add('show');
+      setTimeout(() => document.getElementById('postInput').focus(), 60);
+    }
+    function closeCompose() { document.getElementById('composeModal').classList.remove('show'); }
+    async function submitPost() {
+      const text = document.getElementById('postInput').value.trim();
+      if (!text && !pendingImages.post.length) { showToast('何か書いてから、しまってね'); return; }
+      const when = fromLocalInputValue(document.getElementById('postWhen').value);
+      const post = {
+        text, images: [...pendingImages.post],
+        createdAt: when != null ? when : Date.now(),
+        parentId: null, isFavorite: false
+      };
+      post.id = await dbPut('posts', post);
+      document.getElementById('postInput').value = '';
+      localStorage.removeItem('myx5_draft');
+      pendingImages.post = [];
+      renderPreviews('post');
+      updateCharCount('post');
+      closeCompose();
+      await reloadPosts();
+      labelFilter = 'all';
+      renderAll();
+      showView('home');
+      const row = document.querySelector('#timeline .entry-row[data-post-id="' + post.id + '"]');
+      if (row) { row.classList.add('card-enter'); row.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      vibrate(12);
+      showToast('引き出しにしまいました');
+    }
+    function openContinue(id) {
+      const target = byId(id);
+      if (!target) return;
+      continueTargetId = id;
+      document.getElementById('continueTargetText').textContent = target.text || '（画像のつぶやき）';
+      const draft = localStorage.getItem('myx5_draft_continue_' + id);
+      document.getElementById('continueInput').value = draft || '';
+      document.getElementById('continueWhen').value = toLocalInputValue(Date.now());
+      pendingImages.continue = [];
+      renderPreviews('continue');
+      updateCharCount('continue');
+      document.getElementById('continueModal').classList.add('show');
+      setTimeout(() => document.getElementById('continueInput').focus(), 60);
+    }
+    function closeContinue() {
+      document.getElementById('continueModal').classList.remove('show');
+      continueTargetId = null;
+    }
+    async function submitContinue() {
+      const text = document.getElementById('continueInput').value.trim();
+      if (!text && !pendingImages.continue.length) { showToast('何か書いてから、しまってね'); return; }
+      const when = fromLocalInputValue(document.getElementById('continueWhen').value);
+      const post = {
+        text, images: [...pendingImages.continue],
+        createdAt: when != null ? when : Date.now(),
+        parentId: continueTargetId, isFavorite: false
+      };
+      post.id = await dbPut('posts', post);
+      localStorage.removeItem('myx5_draft_continue_' + continueTargetId);
+      pendingImages.continue = [];
+      closeContinue();
+      await reloadPosts();
+      renderAll();
+      refreshDetailIfOpen();
+      vibrate(12);
+      showToast('つづきをしまいました');
+    }
+    function openEdit(id) {
+      const post = byId(id);
+      if (!post) return;
+      editingId = id;
+      document.getElementById('editInput').value = post.text || '';
+      document.getElementById('editWhen').value = toLocalInputValue(post.createdAt || Date.now());
+      pendingImages.edit = [...(post.images || [])];
+      renderPreviews('edit');
+      updateCharCount('edit');
+      document.getElementById('editModal').classList.add('show');
+      setTimeout(() => document.getElementById('editInput').focus(), 60);
+    }
+    function closeEdit() {
+      document.getElementById('editModal').classList.remove('show');
+      editingId = null;
+    }
+    async function submitEdit() {
+      const post = byId(editingId);
+      if (!post) { closeEdit(); return; }
+      const text = document.getElementById('editInput').value.trim();
+      if (!text && !pendingImages.edit.length) { showToast('空っぽにはできません'); return; }
+      const when = fromLocalInputValue(document.getElementById('editWhen').value);
+      post.text = text;
+      post.images = [...pendingImages.edit];
+      if (when != null) post.createdAt = when;
+      await dbPut('posts', post);
+      closeEdit();
+      await reloadPosts();
+      renderAll();
+      refreshDetailIfOpen();
+      showToast('なおしました');
+    }
+
+    /* ============ お気に入り・削除 ============ */
+    async function toggleFavorite(id) {
+      const post = byId(id);
+      if (!post) return;
+      post.isFavorite = !post.isFavorite;
+      await dbPut('posts', post);
+      if (post.isFavorite) vibrate(10);
+      await reloadPosts();
+      renderAll();
+      refreshDetailIfOpen();
+    }
+    async function deletePostTree(id) {
+      const targets = [byId(id), ...descendantsOf(id)].filter(Boolean);
+      for (const t of targets) await dbDelete('posts', t.id);
+      await reloadPosts();
+      renderAll();
+      refreshDetailIfOpen();
+    }
+
+    /* ============ 確認シート ============ */
+    let confirmCallback = null;
+    function askConfirm(message, yesLabel, onYes, normal) {
+      document.getElementById('confirmMessage').textContent = message;
+      const yes = document.getElementById('confirmYes');
+      yes.textContent = yesLabel;
+      yes.classList.toggle('normal', !!normal);
+      confirmCallback = onYes;
+      document.getElementById('confirmSheet').classList.add('show');
+    }
+    function closeConfirm() {
+      document.getElementById('confirmSheet').classList.remove('show');
+      confirmCallback = null;
+    }
+    function confirmDeletePost(id) {
+      const post = byId(id);
+      if (!post) return;
+      const n = descendantsOf(id).length;
+      askConfirm(
+        'このつぶやきを捨てますか？' + (n ? '\nつづき ' + n + ' 件も一緒に捨てます。' : '') + '\n（元には戻せません）',
+        '捨てる',
+        async () => { await deletePostTree(id); showToast('捨てました'); }
+      );
+    }
+
+    /* ============ アクションシート（長押し） ============ */
+    let sheetTargetId = null;
+    let suppressClickUntil = 0;
+    function openActionSheet(id) {
+      const post = byId(id);
+      if (!post) return;
+      sheetTargetId = id;
+      document.getElementById('sheetPreview').textContent = post.text || '（画像のつぶやき）';
+      document.getElementById('sheetFavBtn').textContent = post.isFavorite ? 'お気に入りから出す' : 'お気に入りにしまう';
+      document.getElementById('actionSheet').classList.add('show');
+    }
+    function closeActionSheet() {
+      document.getElementById('actionSheet').classList.remove('show');
+      sheetTargetId = null;
+    }
+
+    /* ============ 画像ビューア ============ */
+    let viewerImages = [];
+    let viewerIndex = 0;
+    function openViewer(postId, index) {
+      const post = byId(postId);
+      if (!post || !(post.images || []).length) return;
+      viewerImages = post.images;
+      viewerIndex = index || 0;
+      updateViewer();
+      document.getElementById('imageModal').classList.add('show');
+    }
+    function updateViewer() {
+      const img = document.getElementById('imageModalImg');
+      img.classList.remove('zoomed');
+      img.src = viewerImages[viewerIndex] || '';
+      const counter = document.getElementById('viewerCounter');
+      const multi = viewerImages.length > 1;
+      counter.style.display = multi ? '' : 'none';
+      counter.textContent = (viewerIndex + 1) + ' / ' + viewerImages.length;
+      document.getElementById('viewerPrev').style.display = multi ? '' : 'none';
+      document.getElementById('viewerNext').style.display = multi ? '' : 'none';
+    }
+    function viewerMove(delta) {
+      if (viewerImages.length < 2) return;
+      viewerIndex = (viewerIndex + delta + viewerImages.length) % viewerImages.length;
+      updateViewer();
+    }
+    function closeViewer() { document.getElementById('imageModal').classList.remove('show'); }
+
+    /* ============ バックアップ ============ */
+    function downloadFile(name, content, type) {
+      const blob = new Blob([content], { type });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
-      a.download = 'MyX_diary_' + new Date().toISOString().slice(0, 10) + '.txt';
+      a.href = url; a.download = name;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
-      showToast('日記をテキストで書き出しました');
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
     }
-
-    /* 文字サイズ設定 */
-    function applyFontSize(size) {
-      const s = ['s', 'm', 'l'].includes(size) ? size : 'm';
-      localStorage.setItem('myX_fontsize', s);
-      document.body.classList.toggle('fs-s', s === 's');
-      document.body.classList.toggle('fs-l', s === 'l');
-      document.querySelectorAll('#fontSizeControl .segmented-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.size === s);
-      });
+    function dateStamp() {
+      const d = new Date();
+      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
     }
-
-    /* 相対時刻の自動更新（1分ごと） */
-    setInterval(() => {
-      document.querySelectorAll('.tweet-date[data-ts]').forEach(el => {
-        const ts = Number(el.dataset.ts);
-        if (ts) el.textContent = formatTweetDate(ts, '', el.dataset.main === '1');
+    async function exportData() {
+      const posts = await dbAll('posts');
+      const settings = await dbAll('settings');
+      const data = {
+        app: 'MyX', version: '5.0', exportedAt: new Date().toISOString(),
+        settings, posts
+      };
+      downloadFile('ひきだしにっき_backup_' + dateStamp() + '.json', JSON.stringify(data, null, 2), 'application/json');
+      showToast('バックアップを書き出しました');
+    }
+    function exportText() {
+      const sorted = [...allPosts].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      const lines = ['ひきだしにっき 書き出し（' + dateStamp() + '）', ''];
+      let lastDay = '';
+      sorted.forEach(p => {
+        const day = dayLabel(p.createdAt || 0);
+        if (day !== lastDay) { lines.push('', '■ ' + day); lastDay = day; }
+        const cont = p.parentId != null ? '（つづき）' : '';
+        const fav = p.isFavorite ? ' ♥' : '';
+        const imgs = (p.images || []).length ? '［画像' + p.images.length + '枚］' : '';
+        lines.push(formatTimeHHMM(p.createdAt || 0) + cont + fav + ' ' + (p.text || '') + imgs);
       });
-    }, 60000);
-
-    /* ---------- アプリらしい挙動（v3） ---------- */
-    /* 下へスクロールしたらヘッダーと下部ナビを隠し、上へ戻したら出す（本家アプリ式） */
-    let lastScrollY = 0;
-    window.addEventListener('scroll', () => {
-      const y = window.scrollY || 0;
-      if (document.querySelector('.modal.show, .confirm-sheet.show')) {
-        document.body.classList.remove('chrome-hidden');
-        lastScrollY = y;
+      downloadFile('ひきだしにっき_' + dateStamp() + '.txt', lines.join('\n'), 'text/plain');
+      showToast('日記を書き出しました');
+    }
+    const pendingParents = [];
+    async function importData(file) {
+      let data;
+      try { data = JSON.parse(await file.text()); }
+      catch (e) { showToast('JSONとして読めませんでした'); return; }
+      if (!data || data.app !== 'MyX' || !Array.isArray(data.posts)) {
+        showToast('ひきだしにっきのバックアップではないようです');
         return;
       }
-      if (y < 120) document.body.classList.remove('chrome-hidden');
-      else if (y > lastScrollY + 4) document.body.classList.add('chrome-hidden');
-      else if (y < lastScrollY - 4) document.body.classList.remove('chrome-hidden');
-      lastScrollY = y;
+      const sig = (p) => [p.createdAt || 0, p.text || '', (p.images || []).length].join('|');
+      const existing = new Map(allPosts.map(p => [sig(p), p]));
+      const idMap = new Map();
+      let added = 0, skipped = 0;
+      const incoming = [...data.posts].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      for (const raw of incoming) {
+        if (!raw || typeof raw !== 'object' || typeof raw.text !== 'string') { skipped++; continue; }
+        const images = Array.isArray(raw.images) ? raw.images.filter(s => typeof s === 'string') : [];
+        const dupe = existing.get(sig(raw));
+        if (dupe) { if (raw.id != null) idMap.set(raw.id, dupe.id); skipped++; continue; }
+        const post = {
+          text: raw.text, images,
+          createdAt: Number(raw.createdAt) || Date.now(),
+          parentId: null,
+          isFavorite: !!raw.isFavorite
+        };
+        post.id = await dbPut('posts', post);
+        existing.set(sig(post), post);
+        if (raw.id != null) idMap.set(raw.id, post.id);
+        if (raw.parentId != null) { post._pendingParent = raw.parentId; pendingParents.push(post); }
+        added++;
+      }
+      for (const post of pendingParents) {
+        const mapped = idMap.get(post._pendingParent);
+        if (mapped != null && mapped !== post.id) { post.parentId = mapped; await dbPut('posts', post); }
+        delete post._pendingParent;
+      }
+      pendingParents.length = 0;
+      if (Array.isArray(data.settings)) {
+        for (const s of data.settings) {
+          if (s && typeof s.key === 'string' && s.key !== 'pin') await setSetting(s.key, s.value);
+        }
+      }
+      pinStored = (await getSetting('pin')) || null;
+      await reloadPosts();
+      renderAll();
+      refreshDetailIfOpen();
+      showToast(added + ' 件を戻しました' + (skipped ? '（' + skipped + ' 件は重複などでスキップ）' : ''));
+    }
+
+    /* ============ PINロック ============ */
+    let pinStored = null;
+    let lockMode = 'unlock'; // unlock | set1 | set2 | disable
+    let lockEntry = '';
+    let lockFirstPin = '';
+    let hiddenAt = null;
+    function updateLockDots() {
+      document.querySelectorAll('#lockDots .lock-dot').forEach((d, i) => {
+        d.classList.toggle('filled', i < lockEntry.length);
+      });
+    }
+    function showLock(mode) {
+      lockMode = mode;
+      lockEntry = '';
+      const titles = {
+        unlock: 'PINを入力',
+        set1: '新しいPINを決めてね（4桁）',
+        set2: 'もう一度入力してね',
+        disable: '今のPINを入力'
+      };
+      document.getElementById('lockTitle').textContent = titles[mode] || titles.unlock;
+      document.getElementById('lockCancelKey').style.visibility = mode === 'unlock' ? 'hidden' : 'visible';
+      updateLockDots();
+      document.getElementById('lockScreen').classList.add('show');
+    }
+    function hideLock() {
+      document.getElementById('lockScreen').classList.remove('show');
+      lockEntry = '';
+    }
+    function lockShake() {
+      const el = document.getElementById('lockScreen');
+      el.classList.remove('shake');
+      void el.offsetWidth;
+      el.classList.add('shake');
+      lockEntry = '';
+      updateLockDots();
+      vibrate(60);
+    }
+    async function handlePinComplete() {
+      const entry = lockEntry;
+      if (lockMode === 'unlock') {
+        if (entry === pinStored) { hideLock(); showToast('おかえり'); }
+        else lockShake();
+      } else if (lockMode === 'set1') {
+        lockFirstPin = entry;
+        lockMode = 'set2';
+        lockEntry = '';
+        document.getElementById('lockTitle').textContent = 'もう一度入力してね';
+        updateLockDots();
+      } else if (lockMode === 'set2') {
+        if (entry === lockFirstPin) {
+          pinStored = entry;
+          await setSetting('pin', entry);
+          hideLock();
+          renderStats();
+          showToast('PINロックを設定しました');
+        } else {
+          lockFirstPin = '';
+          lockMode = 'set1';
+          document.getElementById('lockTitle').textContent = '新しいPINを決めてね（4桁）';
+          lockShake();
+        }
+      } else if (lockMode === 'disable') {
+        if (entry === pinStored) {
+          pinStored = null;
+          await dbDelete('settings', 'pin');
+          hideLock();
+          renderStats();
+          showToast('PINロックを外しました');
+        } else lockShake();
+      }
+    }
+    function pinKeyInput(key) {
+      if (key === 'cancel') {
+        if (lockMode !== 'unlock') hideLock();
+        return;
+      }
+      if (key === 'del') {
+        lockEntry = lockEntry.slice(0, -1);
+        updateLockDots();
+        return;
+      }
+      if (!/^\d$/.test(key) || lockEntry.length >= 4) return;
+      lockEntry += key;
+      updateLockDots();
+      if (lockEntry.length === 4) setTimeout(handlePinComplete, 130);
+    }
+
+    /* ============ イベント ============ */
+    document.addEventListener('click', async (e) => {
+      const pinKey = e.target.closest('[data-pin]');
+      if (pinKey) { pinKeyInput(pinKey.dataset.pin); return; }
+      if (Date.now() < suppressClickUntil) {
+        const bubble = e.target.closest('.bubble');
+        if (bubble && !e.target.closest('[data-action]')) { e.preventDefault(); e.stopPropagation(); return; }
+      }
+      const tagEl = e.target.closest('.hashtag');
+      if (tagEl) {
+        e.stopPropagation();
+        labelFilter = tagEl.dataset.tag;
+        showView('home');
+        renderHome();
+        window.scrollTo(0, 0);
+        return;
+      }
+      const el = e.target.closest('[data-action]');
+      if (!el) return;
+      const action = el.dataset.action;
+      const id = el.dataset.id ? Number(el.dataset.id) : null;
+      switch (action) {
+        case 'go-top': showView('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
+        case 'open-search': showView('search'); setTimeout(() => document.getElementById('searchInput').focus(), 60); break;
+        case 'open-media': showView('media'); break;
+        case 'open-settings': showView('settings'); break;
+        case 'back-home': showView('home'); break;
+        case 'label-tab':
+          labelFilter = el.dataset.filter;
+          renderHome();
+          window.scrollTo(0, 0);
+          break;
+        case 'week-day': jumpToDay(el.dataset.day); break;
+        case 'open-calendar': openCalendar(); break;
+        case 'close-calendar': closeCalendar(); break;
+        case 'cal-prev': calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1); renderCalendar(); break;
+        case 'cal-next': calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1); renderCalendar(); break;
+        case 'cal-day': closeCalendar(); showView('home'); jumpToDay(el.dataset.day); break;
+        case 'open-compose': openCompose(); break;
+        case 'close-compose': closeCompose(); break;
+        case 'submit-post': await submitPost(); break;
+        case 'close-continue': closeContinue(); break;
+        case 'submit-continue': await submitContinue(); break;
+        case 'close-edit': closeEdit(); break;
+        case 'submit-edit': await submitEdit(); break;
+        case 'close-detail': closeDetail(); break;
+        case 'detail-continue': if (currentDetailId != null) openContinue(currentDetailId); break;
+        case 'detail-favorite': if (currentDetailId != null) await toggleFavorite(currentDetailId); break;
+        case 'sheet-close': closeActionSheet(); break;
+        case 'sheet-continue': { const t = sheetTargetId; closeActionSheet(); if (t != null) openContinue(t); break; }
+        case 'sheet-copy': {
+          const t = sheetTargetId; closeActionSheet();
+          const p = byId(t);
+          if (p) { try { await copyText(p.text || ''); showToast('コピーしました'); } catch (err) { showToast('コピーできませんでした'); } }
+          break;
+        }
+        case 'sheet-favorite': { const t = sheetTargetId; closeActionSheet(); if (t != null) await toggleFavorite(t); break; }
+        case 'sheet-edit': { const t = sheetTargetId; closeActionSheet(); if (t != null) openEdit(t); break; }
+        case 'sheet-delete': { const t = sheetTargetId; closeActionSheet(); if (t != null) confirmDeletePost(t); break; }
+        case 'image':
+          e.stopPropagation();
+          openViewer(id, Number(el.dataset.idx || 0));
+          break;
+        case 'close-image':
+          if (e.target === el || el.classList.contains('viewer-close')) closeViewer();
+          break;
+        case 'viewer-prev': e.stopPropagation(); viewerMove(-1); break;
+        case 'viewer-next': e.stopPropagation(); viewerMove(1); break;
+        case 'media-item': openDetail(id); break;
+        case 'memory-dismiss':
+          e.stopPropagation();
+          localStorage.setItem('myx5_memory_dismissed', todayKey());
+          renderMemory();
+          break;
+        case 'pick-images': document.getElementById(el.dataset.kind + 'FileInput').click(); break;
+        case 'insert-hash': {
+          const inputId = { post: 'postInput', continue: 'continueInput', edit: 'editInput' }[el.dataset.kind];
+          const input = document.getElementById(inputId);
+          const start = input.selectionStart != null ? input.selectionStart : input.value.length;
+          input.value = input.value.slice(0, start) + '#' + input.value.slice(start);
+          input.focus();
+          input.setSelectionRange(start + 1, start + 1);
+          updateCharCount(el.dataset.kind);
+          break;
+        }
+        case 'remove-image':
+          pendingImages[el.dataset.kind].splice(Number(el.dataset.idx), 1);
+          renderPreviews(el.dataset.kind);
+          break;
+        case 'confirm-no': closeConfirm(); break;
+        case 'confirm-yes': { const cb = confirmCallback; closeConfirm(); if (cb) await cb(); break; }
+        case 'export': await exportData(); break;
+        case 'export-text': exportText(); break;
+        case 'import': document.getElementById('importFileInput').click(); break;
+        case 'font-size':
+          localStorage.setItem('myx5_fontsize', el.dataset.size);
+          applyFontSize();
+          break;
+        case 'pin-toggle':
+          if (pinStored) showLock('disable');
+          else showLock('set1');
+          break;
+      }
+    });
+    document.getElementById('imageModalImg').addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.currentTarget.classList.toggle('zoomed');
+    });
+    let viewerTouchX = null;
+    document.getElementById('imageModal').addEventListener('touchstart', (e) => {
+      viewerTouchX = e.touches[0].clientX;
     }, { passive: true });
-    /* 入力欄以外での長押しブラウザメニューを止める（Web由来の挙動の除去） */
+    document.getElementById('imageModal').addEventListener('touchend', (e) => {
+      if (viewerTouchX == null) return;
+      const dx = e.changedTouches[0].clientX - viewerTouchX;
+      viewerTouchX = null;
+      if (Math.abs(dx) > 48) viewerMove(dx < 0 ? 1 : -1);
+    }, { passive: true });
+
+    /* 長押し → アクションシート */
+    let pressTimer = null, pressStart = null;
+    document.addEventListener('pointerdown', (e) => {
+      const bubble = e.target.closest('.bubble');
+      if (!bubble) return;
+      if (e.target.closest('[data-action]') || e.target.closest('img')) return;
+      const row = bubble.closest('.entry-row');
+      if (!row) return;
+      const pid = Number(row.dataset.postId);
+      pressStart = { x: e.clientX, y: e.clientY };
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => {
+        suppressClickUntil = Date.now() + 450;
+        vibrate(15);
+        openActionSheet(pid);
+      }, 550);
+    });
+    document.addEventListener('pointermove', (e) => {
+      if (!pressStart) return;
+      if (Math.abs(e.clientX - pressStart.x) > 10 || Math.abs(e.clientY - pressStart.y) > 10) {
+        clearTimeout(pressTimer);
+        pressStart = null;
+      }
+    });
+    ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => {
+      clearTimeout(pressTimer);
+      pressStart = null;
+    }));
     document.addEventListener('contextmenu', (e) => {
-      if (!e.target.closest('textarea, input')) e.preventDefault();
+      if (e.target.closest('input') || e.target.closest('textarea')) return;
+      e.preventDefault();
     });
 
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js'); });
-    }
+    /* 入力・ファイル */
+    document.getElementById('postInput').addEventListener('input', (e) => {
+      localStorage.setItem('myx5_draft', e.target.value);
+      updateCharCount('post');
+    });
+    document.getElementById('continueInput').addEventListener('input', (e) => {
+      if (continueTargetId != null) localStorage.setItem('myx5_draft_continue_' + continueTargetId, e.target.value);
+      updateCharCount('continue');
+    });
+    document.getElementById('editInput').addEventListener('input', () => updateCharCount('edit'));
+    ['post', 'continue', 'edit'].forEach(kind => {
+      document.getElementById(kind + 'FileInput').addEventListener('change', async (e) => {
+        if (e.target.files && e.target.files.length) await handleImageFiles(kind, e.target.files);
+        e.target.value = '';
+      });
+    });
+    document.getElementById('importFileInput').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      askConfirm('バックアップから戻しますか？\n今あるデータに足す形で読み込みます（重複は自動で飛ばします）。', '戻す', () => importData(f), true);
+    });
+    document.getElementById('searchInput').addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(renderSearch, 180);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (hiddenAt && pinStored && Date.now() - hiddenAt > 60000 &&
+          !document.getElementById('lockScreen').classList.contains('show')) {
+        showLock('unlock');
+      }
+      hiddenAt = null;
+    });
+
+    /* ============ 起動 ============ */
+    (async function init() {
+      await openDB();
+      pinStored = (await getSetting('pin')) || null;
+      await reloadPosts();
+      applyFontSize();
+      renderAll();
+      showView('home');
+      if (pinStored) showLock('unlock');
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(() => { /* noop */ });
+      }
+    })();
   </script>
 </body>
 </html>
