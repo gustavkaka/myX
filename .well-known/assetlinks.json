@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "dev.workers.app_1014gustav.myx.twa.hikidasi",
+        "sha256_cert_fingerprints": ["A0:9F:DC:CC:97:6C:D8:85:E2:59:52:3D:52:B8:09:78:2A:FE:17:EE:79:84:CF:11:89:17:77:B8:C6:70:84:EB"]
+      }
+    }]
