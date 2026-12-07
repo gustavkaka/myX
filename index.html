@@ -8,7 +8,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>ひきだしにっき</title>
   <style>
-    /* ============ ひきだしにっき v5.2 デザイン ============
+    /* ============ ひきだしにっき v5.3 デザイン ============
        土台は引き出し日記（ToastPlanet）の実物を履修して組み直した：
        ライトで温かい基調、白い吹き出し＋時刻ピル、日次グルーピング（昇順）、
        週ストリップ、タン単色のアクセント、ボトムシート投稿。 */
@@ -90,18 +90,19 @@
     .week-day.today:active .wn { background-color: var(--accent); }
     .cal-btn { margin-top: 14px; }
 
-    /* ---------- ラベルタブ ---------- */
-    .label-tabs {
-      display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none;
-      padding: 10px 2px 0; border-bottom: 1px solid var(--border);
+    /* ---------- 日タイトルバー ---------- */
+    .day-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 2px 4px; border-top: 1px solid var(--border); margin-top: 10px;
     }
-    .label-tabs::-webkit-scrollbar { display: none; }
-    .label-tab {
-      background: none; border: none; cursor: pointer; white-space: nowrap;
-      font-size: 14.5px; color: var(--muted); padding: 6px 1px 9px;
-      border-bottom: 2.5px solid transparent; margin-bottom: -1px;
+    .day-bar-title { display: flex; align-items: baseline; gap: 8px; font-size: 17.5px; font-weight: 800; min-height: 26px; }
+    .today-btn {
+      background-color: var(--accent-soft); color: var(--accent-deep); border: none; cursor: pointer;
+      padding: 7px 15px; border-radius: 9999px; font-size: 12.5px; font-weight: 800; white-space: nowrap;
     }
-    .label-tab.active { color: var(--text); font-weight: 700; border-bottom-color: var(--accent); }
+    .today-btn:active { opacity: 0.75; }
+    .week-day.selected .wn { background-color: var(--accent-soft); color: var(--accent-deep); font-weight: 700; }
+    .week-day.today.selected .wn { background-color: var(--accent); color: #fff; }
 
     /* ---------- 画面 ---------- */
     .view { display: none; flex: 1; flex-direction: column; }
@@ -465,7 +466,11 @@
           <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z"/></svg>
         </button>
       </div>
-      <div class="label-tabs" id="labelTabs"></div>
+      <div class="day-bar" id="dayBar">
+        <div class="day-bar-title" id="dayBarTitle"></div>
+        <button class="today-btn" id="todayBtn" data-action="go-today" style="display:none;">今日へ</button>
+        <button class="today-btn" id="filterCloseBtn" data-action="clear-filter" style="display:none;">✕ とじる</button>
+      </div>
     </header>
 
     <!-- ホーム -->
@@ -562,7 +567,7 @@
         </button>
       </div>
       <p class="settings-note">データはこの端末の中（IndexedDB）にだけ保存されます。どこにも送信されません。PINは端末を覗かれた時のための簡易ロックで、暗号化ではありません。</p>
-      <p class="settings-note" style="text-align:center; margin-top:22px;">ひきだしにっき v5.2</p>
+      <p class="settings-note" style="text-align:center; margin-top:22px;">ひきだしにっき v5.3</p>
     </div>
   </div>
 
@@ -873,7 +878,9 @@
     /* ============ 状態 ============ */
     let allPosts = [];
     let currentView = 'home';
-    let labelFilter = 'all'; // 'all' | 'fav' | タグ文字列
+    let labelFilter = 'fav'; // フィルタ表示の対象（'fav' | タグ文字列）
+    let homeMode = 'day'; // 'day'（その日だけ） | 'filter'（タグ/お気に入り）
+    let selectedDayKey = dayKeyOf(Date.now());
     let currentDetailId = null;
     let continueTargetId = null;
     let editingId = null;
@@ -1084,30 +1091,31 @@
       allPosts.forEach(p => extractTags(p.text || '').forEach(t => map.set(t, (map.get(t) || 0) + 1)));
       return [...map.entries()].sort((a, b) => b[1] - a[1]);
     }
-    function renderLabelTabs() {
-      const box = document.getElementById('labelTabs');
-      box.textContent = '';
-      const defs = [{ key: 'all', label: 'すべて' }, { key: 'fav', label: 'お気に入り' }];
-      tagCounts().forEach(([tag]) => defs.push({ key: tag, label: '#' + tag }));
-      defs.forEach(d => {
-        const b = document.createElement('button');
-        b.className = 'label-tab' + (labelFilter === d.key ? ' active' : '');
-        b.dataset.action = 'label-tab';
-        b.dataset.filter = d.key;
-        b.textContent = d.label;
-        box.appendChild(b);
-      });
+    function parseDayKey(key) {
+      const parts = key.split('-').map(Number);
+      return new Date(parts[0], parts[1] - 1, parts[2]);
+    }
+    function shiftDayKey(key, delta) {
+      const d = parseDayKey(key);
+      d.setDate(d.getDate() + delta);
+      return dayKeyOf(d.getTime());
+    }
+    function selectDay(key) {
+      selectedDayKey = key;
+      homeMode = 'day';
+      renderHome();
+      window.scrollTo(0, 0);
     }
     function renderWeekStrip() {
       const box = document.getElementById('weekDays');
       box.textContent = '';
-      const now = new Date();
-      const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+      const sel = parseDayKey(selectedDayKey);
+      const sunday = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate() - sel.getDay());
       for (let i = 0; i < 7; i++) {
         const d = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i);
         const key = dayKeyOf(d.getTime());
         const btn = document.createElement('button');
-        btn.className = 'week-day' + (key === todayKey() ? ' today' : '') + (dayHasPosts(key) ? ' has-posts' : '');
+        btn.className = 'week-day' + (key === selectedDayKey ? ' selected' : '') + (key === todayKey() ? ' today' : '') + (dayHasPosts(key) ? ' has-posts' : '');
         btn.dataset.action = 'week-day';
         btn.dataset.day = key;
         const wd = document.createElement('span');
@@ -1121,34 +1129,65 @@
         box.appendChild(btn);
       }
     }
-    function jumpToDay(key) {
-      if (labelFilter !== 'all') { labelFilter = 'all'; renderHome(); }
-      const el = document.getElementById('day-' + key);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else {
-        showToast('この日はまだ書いてないよ');
+    function renderDayBar() {
+      const title = document.getElementById('dayBarTitle');
+      const todayBtn = document.getElementById('todayBtn');
+      const closeBtn = document.getElementById('filterCloseBtn');
+      title.textContent = '';
+      if (homeMode === 'filter') {
+        title.textContent = labelFilter === 'fav' ? '♥ お気に入り' : '#' + labelFilter;
+        todayBtn.style.display = 'none';
+        closeBtn.style.display = '';
+        return;
       }
+      closeBtn.style.display = 'none';
+      const ts = parseDayKey(selectedDayKey).getTime();
+      const main = document.createElement('span');
+      main.textContent = dayLabel(ts);
+      title.appendChild(main);
+      const rel = relativeDay(ts);
+      if (rel) {
+        const r = document.createElement('span');
+        r.className = 'day-rel';
+        r.textContent = rel;
+        title.appendChild(r);
+      }
+      todayBtn.style.display = selectedDayKey === todayKey() ? 'none' : '';
     }
-    function filteredHomePosts() {
-      if (labelFilter === 'all') return allPosts.filter(p => p.parentId == null);
+    function filteredPosts() {
       if (labelFilter === 'fav') return allPosts.filter(p => p.isFavorite);
       return allPosts.filter(p => extractTags(p.text || '').includes(labelFilter));
     }
+    function renderDayEntries(container, posts) {
+      container.textContent = '';
+      const sorted = [...posts].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      if (!sorted.length) {
+        const e = document.createElement('div');
+        e.className = 'empty-state';
+        e.textContent = selectedDayKey === todayKey()
+          ? '今日はまだ何もありません。\n右下の ＋ から、最初の一枚をしまおう。'
+          : 'この日はまだ書いてないよ';
+        container.appendChild(e);
+        return;
+      }
+      sorted.forEach(p => container.appendChild(createEntry(p, {})));
+    }
     function renderHome() {
-      renderLabelTabs();
       renderWeekStrip();
+      renderDayBar();
+      const timeline = document.getElementById('timeline');
+      if (homeMode === 'filter') {
+        document.getElementById('memorySlot').textContent = '';
+        renderDayGroups(timeline, filteredPosts(), {
+          flat: true, showDate: true,
+          emptyText: labelFilter === 'fav'
+            ? 'お気に入りはまだありません。\n長押しで「お気に入りにしまう」ができます。'
+            : 'このタグはまだありません。'
+        });
+        return;
+      }
       renderMemory();
-      const flat = labelFilter !== 'all';
-      renderDayGroups(document.getElementById('timeline'), filteredHomePosts(), {
-        flat,
-        showDate: false,
-        emptyText: labelFilter === 'fav'
-          ? 'お気に入りはまだありません。\n長押しで「お気に入りにしまう」ができます。'
-          : (labelFilter === 'all'
-            ? 'まだ何もありません。\n右下の ＋ から、最初の一枚をしまおう。'
-            : 'このラベルはまだありません。')
-      });
+      renderDayEntries(timeline, allPosts.filter(p => p.parentId == null && dayKeyOf(p.createdAt || 0) === selectedDayKey));
     }
     function pickMemoryPost() {
       if (!allPosts.length) return null;
@@ -1172,7 +1211,7 @@
     function renderMemory() {
       const slot = document.getElementById('memorySlot');
       slot.textContent = '';
-      if (labelFilter !== 'all') return;
+      if (homeMode !== 'day' || selectedDayKey !== todayKey()) return;
       if (localStorage.getItem('myx5_memory_dismissed') === todayKey()) return;
       const mem = pickMemoryPost();
       if (!mem) return;
@@ -1401,7 +1440,7 @@
       document.getElementById('view-' + name).classList.add('active');
       const isHome = name === 'home';
       document.getElementById('weekStrip').style.display = isHome ? '' : 'none';
-      document.getElementById('labelTabs').style.display = isHome ? '' : 'none';
+      document.getElementById('dayBar').style.display = isHome ? '' : 'none';
       document.getElementById('fab').style.display = isHome ? '' : 'none';
       window.scrollTo(0, 0);
       updateHeaderH();
@@ -1506,7 +1545,8 @@
       updateCharCount('post');
       closeCompose();
       await reloadPosts();
-      labelFilter = 'all';
+      selectedDayKey = dayKeyOf(post.createdAt);
+      homeMode = 'day';
       renderAll();
       showView('home');
       const row = document.querySelector('#timeline .entry-row[data-post-id="' + post.id + '"]');
@@ -1862,6 +1902,7 @@
       if (tagEl) {
         e.stopPropagation();
         labelFilter = tagEl.dataset.tag;
+        homeMode = 'filter';
         showView('home');
         renderHome();
         window.scrollTo(0, 0);
@@ -1872,29 +1913,27 @@
       const action = el.dataset.action;
       const id = el.dataset.id ? Number(el.dataset.id) : null;
       switch (action) {
-        case 'go-top': showView('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
+        case 'go-top': showView('home'); selectDay(todayKey()); break;
         case 'open-search': showView('search'); setTimeout(() => document.getElementById('searchInput').focus(), 60); break;
         case 'open-media': showView('media'); break;
         case 'open-settings': showView('settings'); break;
         case 'open-tags': showView('tags'); break;
         case 'tag-item':
           labelFilter = el.dataset.filter;
+          homeMode = 'filter';
           showView('home');
           renderHome();
           window.scrollTo(0, 0);
           break;
         case 'back-home': showView('home'); break;
-        case 'label-tab':
-          labelFilter = el.dataset.filter;
-          renderHome();
-          window.scrollTo(0, 0);
-          break;
-        case 'week-day': jumpToDay(el.dataset.day); break;
+        case 'go-today': selectDay(todayKey()); break;
+        case 'clear-filter': homeMode = 'day'; renderHome(); window.scrollTo(0, 0); break;
+        case 'week-day': selectDay(el.dataset.day); break;
         case 'open-calendar': openCalendar(); break;
         case 'close-calendar': closeCalendar(); break;
         case 'cal-prev': calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1); renderCalendar(); break;
         case 'cal-next': calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1); renderCalendar(); break;
-        case 'cal-day': closeCalendar(); showView('home'); jumpToDay(el.dataset.day); break;
+        case 'cal-day': closeCalendar(); showView('home'); selectDay(el.dataset.day); break;
         case 'open-compose': openCompose(); break;
         case 'close-compose': closeCompose(); break;
         case 'submit-post': await submitPost(); break;
@@ -1974,6 +2013,24 @@
       const dx = e.changedTouches[0].clientX - viewerTouchX;
       viewerTouchX = null;
       if (Math.abs(dx) > 48) viewerMove(dx < 0 ? 1 : -1);
+    }, { passive: true });
+
+    /* ホームの左右スワイプで日移動 */
+    let homeTouch = null;
+    document.getElementById('view-home').addEventListener('touchstart', (e) => {
+      homeTouch = null;
+      if (homeMode !== 'day') return;
+      if (e.target.closest('img') || document.querySelector('.modal.show, .sheet.show')) return;
+      homeTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }, { passive: true });
+    document.getElementById('view-home').addEventListener('touchend', (e) => {
+      if (!homeTouch) return;
+      const dx = e.changedTouches[0].clientX - homeTouch.x;
+      const dy = e.changedTouches[0].clientY - homeTouch.y;
+      homeTouch = null;
+      if (Math.abs(dx) > 64 && Math.abs(dy) < 56) {
+        selectDay(shiftDayKey(selectedDayKey, dx < 0 ? 1 : -1));
+      }
     }, { passive: true });
 
     /* 長押し → アクションシート */
