@@ -8,7 +8,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>ひきだしにっき</title>
   <style>
-    /* ============ ひきだしにっき v5.4 デザイン ============
+    /* ============ ひきだしにっき v5.5 デザイン ============
        土台は引き出し日記（ToastPlanet）の実物を履修して組み直した：
        ライトで温かい基調、白い吹き出し＋時刻ピル、日次グルーピング（昇順）、
        週ストリップ、タン単色のアクセント、ボトムシート投稿。 */
@@ -172,7 +172,7 @@
     .nested-cont .entry-row { margin-bottom: 8px; }
     .nested-cont .bubble { background-color: #fdfaf3; }
     .nested-cont .time-pill { margin-top: 7px; }
-    .more-cont { font-size: 12px; color: var(--muted); padding: 2px 4px 8px; }
+    .nested-cont .nested-cont { margin-left: 26px; }
     .empty-state {
       padding: 46px 24px; text-align: center; color: var(--muted);
       font-size: 14px; line-height: 1.9; white-space: pre-wrap;
@@ -567,7 +567,7 @@
         </button>
       </div>
       <p class="settings-note">データはこの端末の中（IndexedDB）にだけ保存されます。どこにも送信されません。PINは端末を覗かれた時のための簡易ロックで、暗号化ではありません。</p>
-      <p class="settings-note" style="text-align:center; margin-top:22px;">ひきだしにっき v5.4</p>
+      <p class="settings-note" style="text-align:center; margin-top:22px;">ひきだしにっき v5.5</p>
     </div>
   </div>
 
@@ -1087,13 +1087,7 @@
         if (kids.length) {
           const nest = document.createElement('div');
           nest.className = 'nested-cont';
-          kids.slice(0, 2).forEach(k => nest.appendChild(createBubbleRow(k, {})));
-          if (kids.length > 2) {
-            const more = document.createElement('div');
-            more.className = 'more-cont';
-            more.textContent = 'ほか ' + (kids.length - 2) + ' 件のつづき';
-            nest.appendChild(more);
-          }
+          kids.forEach(k => nest.appendChild(createEntry(k, {})));
           frag.appendChild(nest);
         }
       }
