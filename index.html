@@ -8,7 +8,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>ひきだしにっき</title>
   <style>
-    /* ============ ひきだしにっき v6.0 デザイン ============
+    /* ============ ひきだしにっき v6.1 デザイン ============
        土台は引き出し日記（ToastPlanet）の実物を履修して組み直した：
        ライトで温かい基調、白い吹き出し＋時刻ピル、日次グルーピング（昇順）、
        週ストリップ、タン単色のアクセント、ボトムシート投稿。 */
@@ -67,8 +67,12 @@
     .icon-btn:active { background-color: var(--accent-soft); }
 
     /* ---------- 週ストリップ ---------- */
-    .week-strip { display: flex; align-items: flex-start; gap: 2px; margin-top: 8px; }
+    .week-strip { display: flex; align-items: flex-start; gap: 2px; margin-top: 8px; touch-action: pan-y; }
     .week-days { display: flex; flex: 1; }
+    .week-days.slide-from-left { animation: weekSlideFromLeft 0.22s ease; }
+    .week-days.slide-from-right { animation: weekSlideFromRight 0.22s ease; }
+    @keyframes weekSlideFromLeft { from { opacity: 0.25; transform: translateX(-18px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes weekSlideFromRight { from { opacity: 0.25; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
     .week-day {
       flex: 1; background: none; border: none; cursor: pointer;
       display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -598,7 +602,7 @@
         </button>
       </div>
       <p class="settings-note">未接続の間は、この端末の中（IndexedDB）だけに保存されます。サーバー保存につなぐと、日記と画像がユウゴ専用のCloudflare倉庫にも保存され、PCとスマホで同じ内容を見られます。PINは端末を覗かれた時のための簡易ロックで、暗号化ではありません。</p>
-      <p class="settings-note" style="text-align:center; margin-top:22px;">ひきだしにっき v6.0</p>
+      <p class="settings-note" style="text-align:center; margin-top:22px;">ひきだしにっき v6.1</p>
     </div>
   </div>
 
@@ -913,6 +917,8 @@
     let labelFilter = 'fav'; // フィルタ表示の対象（'fav' | タグ文字列）
     let homeMode = 'day'; // 'day'（その日だけ） | 'filter'（タグ/お気に入り）
     let selectedDayKey = dayKeyOf(Date.now());
+    let weekBrowseOffset = 0;
+    let suppressWeekClickUntil = 0;
 
     /* ============ 戻るスタック（History API） ============ */
     const layerStack = []; // {lid, name} 開いている画面・モーダルの段
@@ -1594,6 +1600,7 @@
     }
     function selectDay(key) {
       selectedDayKey = key;
+      weekBrowseOffset = 0;
       homeMode = 'day';
       renderHome();
       window.scrollTo(0, 0);
@@ -1601,7 +1608,7 @@
     function renderWeekStrip() {
       const box = document.getElementById('weekDays');
       box.textContent = '';
-      const sel = parseDayKey(selectedDayKey);
+      const sel = parseDayKey(shiftDayKey(selectedDayKey, weekBrowseOffset * 7));
       const sunday = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate() - sel.getDay());
       for (let i = 0; i < 7; i++) {
         const d = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i);
@@ -2563,7 +2570,7 @@
         case 'back-home': if (layerStack.length) { try { history.back(); } catch (err) { showView('home'); } } else showView('home'); break;
         case 'go-today': selectDay(todayKey()); break;
         case 'clear-filter': homeMode = 'day'; renderHome(); window.scrollTo(0, 0); break;
-        case 'week-day': selectDay(el.dataset.day); break;
+        case 'week-day': if (Date.now() >= suppressWeekClickUntil) selectDay(el.dataset.day); break;
         case 'open-calendar': openCalendar(); break;
         case 'close-calendar': closeCalendar(); break;
         case 'cal-prev': calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1); renderCalendar(); break;
@@ -2735,6 +2742,32 @@
     }
     viewerImg.addEventListener('pointerup', viewerPointerEnd);
     viewerImg.addEventListener('pointercancel', viewerPointerEnd);
+
+    /* 週ストリップの左右スワイプで週送り（日記は日付タップまで動かさない） */
+    let weekTouch = null;
+    const weekStripEl = document.getElementById('weekStrip');
+    weekStripEl.addEventListener('touchstart', (e) => {
+      weekTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }, { passive: true });
+    weekStripEl.addEventListener('touchend', (e) => {
+      if (!weekTouch) return;
+      const dx = e.changedTouches[0].clientX - weekTouch.x;
+      const dy = e.changedTouches[0].clientY - weekTouch.y;
+      weekTouch = null;
+      if (Math.abs(dx) <= 40 || Math.abs(dy) >= 56) return;
+      suppressWeekClickUntil = Date.now() + 450;
+      weekBrowseOffset += dx > 0 ? -1 : 1;
+      renderWeekStrip();
+      const days = document.getElementById('weekDays');
+      days.classList.remove('slide-from-left', 'slide-from-right');
+      void days.offsetWidth;
+      days.classList.add(dx > 0 ? 'slide-from-left' : 'slide-from-right');
+    }, { passive: true });
+
+    /* 長押しシートは余白タップでも閉じる */
+    document.getElementById('actionSheet').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeActionSheet();
+    });
 
     /* ホームの左右スワイプで日移動 */
     let homeTouch = null;
