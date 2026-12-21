@@ -113,6 +113,7 @@ async function ensureSchema(env) {
           created_at INTEGER NOT NULL,
           updated_at INTEGER NOT NULL,
           is_favorite INTEGER NOT NULL DEFAULT 0,
+          tags TEXT NOT NULL DEFAULT '[]',
           image_ids TEXT NOT NULL DEFAULT '[]',
           deleted_at INTEGER
         )`),
@@ -131,6 +132,11 @@ async function ensureSchema(env) {
         )`),
         env.DB.prepare("CREATE INDEX IF NOT EXISTS posts_author_updated_idx ON posts(author, updated_at)"),
       ]);
+      const columns = await env.DB.prepare("PRAGMA table_info(posts)").all();
+      const names = new Set((columns.results || []).map((row) => row.name));
+      if (!names.has("tags")) {
+        await env.DB.prepare("ALTER TABLE posts ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'").run();
+      }
     })().catch((error) => {
       schemaPromise = null;
       throw error;
@@ -154,6 +160,21 @@ function parseImageIds(value) {
   return [...new Set(parsed.filter((id) => typeof id === "string" && ID_RE.test(id)))].slice(0, 4);
 }
 
+function parseTags(value) {
+  let parsed = value;
+  if (typeof value === "string") {
+    try { parsed = JSON.parse(value); } catch (_) { parsed = []; }
+  }
+  if (!Array.isArray(parsed)) return [];
+  const out = [];
+  for (const item of parsed) {
+    const tag = String(item || "").trim().replace(/^#+/, "").replace(/[\s#]+/g, "").slice(0, 40);
+    if (tag && !out.includes(tag)) out.push(tag);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
 function postFromRow(row) {
   return {
     syncId: row.sync_id,
@@ -163,6 +184,7 @@ function postFromRow(row) {
     createdAt: Number(row.created_at) || 0,
     updatedAt: Number(row.updated_at) || 0,
     isFavorite: !!row.is_favorite,
+    tags: parseTags(row.tags),
     imageIds: parseImageIds(row.image_ids),
   };
 }
@@ -196,6 +218,7 @@ async function applyPost(env, raw) {
     return { syncId, status: "skipped", reason: "invalid-parent" };
   }
   const text = typeof raw.text === "string" ? raw.text.slice(0, 30000) : "";
+  const tags = parseTags(raw.tags);
   const imageIds = parseImageIds(raw.imageIds);
   if (!text && imageIds.length === 0) return { syncId, status: "skipped", reason: "empty" };
   const createdAt = cleanTimestamp(raw.createdAt);
@@ -225,14 +248,15 @@ async function applyPost(env, raw) {
   await env.DB.prepare(
     `INSERT INTO posts (
        sync_id, author, parent_sync_id, text, created_at, updated_at,
-       is_favorite, image_ids, deleted_at
-     ) VALUES (?, 'yugo', ?, ?, ?, ?, ?, ?, NULL)
+       is_favorite, tags, image_ids, deleted_at
+     ) VALUES (?, 'yugo', ?, ?, ?, ?, ?, ?, ?, NULL)
      ON CONFLICT(sync_id) DO UPDATE SET
        parent_sync_id = excluded.parent_sync_id,
        text = excluded.text,
        created_at = excluded.created_at,
        updated_at = excluded.updated_at,
        is_favorite = excluded.is_favorite,
+       tags = excluded.tags,
        image_ids = excluded.image_ids,
        deleted_at = NULL`
   ).bind(
@@ -242,6 +266,7 @@ async function applyPost(env, raw) {
     createdAt,
     updatedAt,
     raw.isFavorite ? 1 : 0,
+    JSON.stringify(tags),
     JSON.stringify(imageIds)
   ).run();
 
@@ -271,13 +296,14 @@ async function applyTombstone(env, raw) {
   await env.DB.prepare(
     `INSERT INTO posts (
        sync_id, author, parent_sync_id, text, created_at, updated_at,
-       is_favorite, image_ids, deleted_at
-     ) VALUES (?, 'yugo', NULL, '', ?, ?, 0, '[]', ?)
+       is_favorite, tags, image_ids, deleted_at
+     ) VALUES (?, 'yugo', NULL, '', ?, ?, 0, '[]', '[]', ?)
      ON CONFLICT(sync_id) DO UPDATE SET
        parent_sync_id = NULL,
        text = '',
        updated_at = MAX(posts.updated_at, excluded.updated_at),
        is_favorite = 0,
+       tags = '[]',
        image_ids = '[]',
        deleted_at = excluded.deleted_at`
   ).bind(syncId, createdAt, deletedAt, deletedAt).run();
