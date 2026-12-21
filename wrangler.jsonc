@@ -1,0 +1,26 @@
+{
+  // ひきだしにっき v6.0
+  // D1「hikidashi-db」は作成済み。R2「hikidashi-images」も先に作成すること。
+  // どちらも公開アクセスは不要。
+  "name": "myx",
+  "main": "worker.js",
+  "compatibility_date": "2025-12-01",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hikidashi-db",
+      "database_id": "2c991c64-c1aa-466b-b8f3-6e39ba51f362"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "IMAGES",
+      "bucket_name": "hikidashi-images"
+    }
+  ]
+}
