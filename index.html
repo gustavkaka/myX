@@ -8,7 +8,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>ひきだしにっき</title>
   <style>
-    /* ============ ひきだしにっき v5.5 デザイン ============
+    /* ============ ひきだしにっき v6.0 デザイン ============
        土台は引き出し日記（ToastPlanet）の実物を履修して組み直した：
        ライトで温かい基調、白い吹き出し＋時刻ピル、日次グルーピング（昇順）、
        週ストリップ、タン単色のアクセント、ボトムシート投稿。 */
@@ -417,6 +417,22 @@
     .stats-label { font-size: 14px; color: #5c564a; }
     .stats-value { font-size: 15px; font-weight: 800; white-space: nowrap; }
     .stats-value small { font-size: 12px; color: var(--muted); font-weight: 400; }
+    .sync-status { font-size: 13px; color: var(--muted); line-height: 1.7; }
+    .sync-status b { color: var(--accent-deep); }
+    .sync-row { display: flex; gap: 8px; margin-top: 10px; }
+    .sync-input {
+      flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 9999px;
+      background-color: var(--bg); color: var(--text); padding: 11px 14px; font-size: 15px; outline: none;
+    }
+    .sync-input:focus { border-color: var(--accent); }
+    .sync-btn {
+      border: none; border-radius: 9999px; background-color: #37332b; color: #fff;
+      padding: 11px 16px; font-size: 14px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+    .sync-btn.secondary { background-color: var(--bg-soft); color: var(--text); }
+    .sync-btn:disabled { opacity: 0.45; cursor: default; }
+    .sync-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .sync-actions .sync-btn { flex: 1; }
 
     /* ---------- ロック画面 ---------- */
     .lock-screen {
@@ -542,6 +558,21 @@
         </button>
       </div>
 
+      <div class="section-title">サーバー保存</div>
+      <div class="settings-list">
+        <div class="settings-item">
+          <div class="sync-status" id="syncStatus">状態を確認しています…</div>
+          <div class="sync-row" id="syncLoginRow">
+            <input class="sync-input" id="syncPasscode" type="password" autocomplete="current-password" placeholder="日記専用の合言葉">
+            <button class="sync-btn" data-action="sync-connect">つなぐ</button>
+          </div>
+          <div class="sync-actions" id="syncActions" style="display:none">
+            <button class="sync-btn" data-action="sync-now">今すぐ同期</button>
+            <button class="sync-btn secondary" data-action="sync-disconnect">接続を外す</button>
+          </div>
+        </div>
+      </div>
+
       <div class="section-title">あなたの記録</div>
       <div class="settings-list" id="statsList"></div>
 
@@ -566,8 +597,8 @@
           </span>
         </button>
       </div>
-      <p class="settings-note">データはこの端末の中（IndexedDB）にだけ保存されます。どこにも送信されません。PINは端末を覗かれた時のための簡易ロックで、暗号化ではありません。</p>
-      <p class="settings-note" style="text-align:center; margin-top:22px;">ひきだしにっき v5.5</p>
+      <p class="settings-note">未接続の間は、この端末の中（IndexedDB）だけに保存されます。サーバー保存につなぐと、日記と画像がユウゴ専用のCloudflare倉庫にも保存され、PCとスマホで同じ内容を見られます。PINは端末を覗かれた時のための簡易ロックで、暗号化ではありません。</p>
+      <p class="settings-note" style="text-align:center; margin-top:22px;">ひきだしにっき v6.0</p>
     </div>
   </div>
 
@@ -833,15 +864,16 @@
       return Number.isFinite(t) ? t : null;
     }
 
-    /* ============ DB層（v5と同一：MyXV5DB / posts） ============ */
+    /* ============ DB層（MyXV5DB / posts + 同期用tombstones） ============ */
     let db;
     function openDB() {
       return new Promise((resolve, reject) => {
-        const req = indexedDB.open('MyXV5DB', 1);
+        const req = indexedDB.open('MyXV5DB', 2);
         req.onupgradeneeded = (e) => {
           const d = e.target.result;
           if (!d.objectStoreNames.contains('posts')) d.createObjectStore('posts', { keyPath: 'id', autoIncrement: true });
           if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
+          if (!d.objectStoreNames.contains('tombstones')) d.createObjectStore('tombstones', { keyPath: 'syncId' });
         };
         req.onsuccess = (e) => { db = e.target.result; resolve(db); };
         req.onerror = (e) => reject(e.target.error);
@@ -950,6 +982,7 @@
     let searchTimer = null;
     let calCursor = null; // Date（月初）
     const pendingImages = { post: [], continue: [], edit: [] };
+    const pendingImageIds = { post: [], continue: [], edit: [] };
 
     function byId(id) { return allPosts.find(p => p.id === id) || null; }
     function childrenOf(id) {
@@ -979,6 +1012,408 @@
       allPosts.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
     function dayHasPosts(key) { return allPosts.some(p => dayKeyOf(p.createdAt || 0) === key); }
+
+    /* ============ サーバー保存・同期 ============ */
+    let syncConnected = false;
+    let syncMigrated = false;
+    let syncBusy = false;
+    let syncLastAt = 0;
+    let syncError = '';
+    let syncWaitingMigration = false;
+    let syncTimer = null;
+    let imageHydrationPromise = null;
+    let localTombstones = [];
+
+    function newSyncId() {
+      if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+      const bytes = new Uint8Array(16);
+      if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+      else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+      return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+    }
+    function normalizePost(post) {
+      let changed = false;
+      if (!post.syncId) { post.syncId = newSyncId(); changed = true; }
+      if (!post.author) { post.author = 'yugo'; changed = true; }
+      if (!post.updatedAt) { post.updatedAt = post.createdAt || Date.now(); changed = true; }
+      if (!Array.isArray(post.images)) { post.images = []; changed = true; }
+      if (!Array.isArray(post.imageIds)) { post.imageIds = []; changed = true; }
+      while (post.imageIds.length < post.images.length) { post.imageIds.push(newSyncId()); changed = true; }
+      if (post.imageIds.length > post.images.length) { post.imageIds = post.imageIds.slice(0, post.images.length); changed = true; }
+      if (post.dirty == null) { post.dirty = true; changed = true; }
+      return changed;
+    }
+    async function ensureLocalSyncFields() {
+      const posts = await dbAll('posts');
+      const byLocalId = new Map(posts.map(p => [p.id, p]));
+      for (const post of posts) {
+        let changed = normalizePost(post);
+        const parent = post.parentId != null ? byLocalId.get(post.parentId) : null;
+        const parentSyncId = parent ? parent.syncId : (post.parentSyncId || null);
+        if (post.parentSyncId !== parentSyncId) { post.parentSyncId = parentSyncId; changed = true; }
+        if (changed) await dbPut('posts', post);
+      }
+      localTombstones = await dbAll('tombstones');
+      await reloadPosts();
+      return posts;
+    }
+    function pendingSyncCount() {
+      return allPosts.filter(p => p.dirty).length + localTombstones.filter(t => t.dirty).length;
+    }
+    function renderSyncStatus() {
+      const status = document.getElementById('syncStatus');
+      const loginRow = document.getElementById('syncLoginRow');
+      const actions = document.getElementById('syncActions');
+      if (!status || !loginRow || !actions) return;
+      loginRow.style.display = syncConnected ? 'none' : '';
+      actions.style.display = syncConnected ? '' : 'none';
+      const pending = pendingSyncCount();
+      if (!syncConnected) {
+        status.innerHTML = '<b>未接続</b>　今はこの端末の中だけに保存されています。';
+      } else if (syncBusy) {
+        status.innerHTML = '<b>同期中…</b>　日記と画像を合わせています。';
+      } else if (syncWaitingMigration) {
+        status.innerHTML = '<b>移行待ち</b>　この端末の日記 ' + allPosts.length + ' 件を、確認してからサーバーへ移します。';
+      } else if (syncError) {
+        status.innerHTML = '<b>同期できていません</b>　' + escapeHtml(syncError) + (pending ? '（未送信 ' + pending + ' 件）' : '');
+      } else {
+        const when = syncLastAt ? '　最終同期 ' + formatTimeHHMM(syncLastAt) : '';
+        status.innerHTML = '<b>サーバー保存中</b>' + when + (pending ? '　未送信 ' + pending + ' 件' : '　未送信なし');
+      }
+    }
+    async function apiFetch(path, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      if (opts.method && opts.method !== 'GET') headers['x-hikidashi-request'] = '1';
+      const res = await fetch(path, Object.assign({}, opts, {
+        headers,
+        credentials: 'same-origin',
+        cache: 'no-store'
+      }));
+      const contentType = res.headers.get('content-type') || '';
+      const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : null;
+      if (!res.ok) {
+        const error = new Error((data && data.error) || ('通信に失敗しました（' + res.status + '）'));
+        error.status = res.status;
+        throw error;
+      }
+      return data;
+    }
+    function dataUrlToBlob(dataUrl) {
+      const comma = dataUrl.indexOf(',');
+      const meta = dataUrl.slice(0, comma);
+      const mime = (meta.match(/^data:([^;]+)/) || [])[1] || 'image/jpeg';
+      const binary = atob(dataUrl.slice(comma + 1));
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    }
+    function blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    }
+    async function uploadPostImages(post) {
+      normalizePost(post);
+      for (let i = 0; i < post.images.length; i++) {
+        const src = post.images[i];
+        if (typeof src !== 'string' || !src.startsWith('data:')) continue;
+        const blob = dataUrlToBlob(src);
+        await apiFetch('/api/images/' + encodeURIComponent(post.imageIds[i]), {
+          method: 'PUT',
+          headers: { 'content-type': blob.type || 'image/jpeg' },
+          body: blob
+        });
+      }
+    }
+    function serializePost(post) {
+      return {
+        syncId: post.syncId,
+        author: 'yugo',
+        parentSyncId: post.parentSyncId || null,
+        text: post.text || '',
+        createdAt: post.createdAt || Date.now(),
+        updatedAt: post.updatedAt || post.createdAt || Date.now(),
+        isFavorite: !!post.isFavorite,
+        imageIds: [...(post.imageIds || [])]
+      };
+    }
+    async function mergeServerState(state) {
+      await ensureLocalSyncFields();
+      let posts = await dbAll('posts');
+      const bySyncId = new Map(posts.map(p => [p.syncId, p]));
+      const serverPosts = Array.isArray(state.posts) ? state.posts : [];
+      const serverTombstones = Array.isArray(state.tombstones) ? state.tombstones : [];
+      const serverSyncIds = new Set(serverPosts.map(p => p.syncId));
+      const serverTombstoneIds = new Set(serverTombstones.map(t => t.syncId));
+
+      for (const tomb of serverTombstones) {
+        const local = bySyncId.get(tomb.syncId);
+        if (local && (!local.dirty || (local.updatedAt || 0) <= (tomb.deletedAt || 0))) {
+          await dbDelete('posts', local.id);
+          bySyncId.delete(tomb.syncId);
+        }
+        const existingTomb = localTombstones.find(t => t.syncId === tomb.syncId);
+        if (!existingTomb || (existingTomb.deletedAt || 0) < (tomb.deletedAt || 0)) {
+          await dbPut('tombstones', { syncId: tomb.syncId, deletedAt: tomb.deletedAt, dirty: false });
+        }
+      }
+
+      for (const remote of serverPosts) {
+        if (!remote || !remote.syncId) continue;
+        const local = bySyncId.get(remote.syncId);
+        if (!local) {
+          const post = {
+            syncId: remote.syncId,
+            author: 'yugo',
+            parentId: null,
+            parentSyncId: remote.parentSyncId || null,
+            text: remote.text || '',
+            images: (remote.imageIds || []).map(id => '/api/images/' + encodeURIComponent(id)),
+            imageIds: [...(remote.imageIds || [])],
+            createdAt: remote.createdAt || Date.now(),
+            updatedAt: remote.updatedAt || remote.createdAt || Date.now(),
+            isFavorite: !!remote.isFavorite,
+            dirty: false
+          };
+          post.id = await dbPut('posts', post);
+          bySyncId.set(post.syncId, post);
+        } else if ((remote.updatedAt || 0) > (local.updatedAt || 0) || (!local.dirty && (remote.updatedAt || 0) >= (local.updatedAt || 0))) {
+          const oldImagesById = new Map((local.imageIds || []).map((id, i) => [id, local.images[i]]));
+          local.text = remote.text || '';
+          local.createdAt = remote.createdAt || local.createdAt;
+          local.updatedAt = remote.updatedAt || local.updatedAt;
+          local.isFavorite = !!remote.isFavorite;
+          local.parentSyncId = remote.parentSyncId || null;
+          local.imageIds = [...(remote.imageIds || [])];
+          local.images = local.imageIds.map(id => {
+            const old = oldImagesById.get(id);
+            return old && old.startsWith('data:') ? old : '/api/images/' + encodeURIComponent(id);
+          });
+          local.dirty = false;
+          await dbPut('posts', local);
+        }
+      }
+
+      posts = await dbAll('posts');
+      const refreshedBySyncId = new Map(posts.map(p => [p.syncId, p]));
+      for (const post of posts) {
+        let changed = false;
+        if (post.parentSyncId) {
+          const parent = refreshedBySyncId.get(post.parentSyncId);
+          const parentId = parent ? parent.id : null;
+          if (post.parentId !== parentId) { post.parentId = parentId; changed = true; }
+        } else if (post.parentId != null && !post.dirty) {
+          post.parentId = null;
+          changed = true;
+        }
+        if (!serverSyncIds.has(post.syncId) && !serverTombstoneIds.has(post.syncId) && !post.dirty) {
+          post.dirty = true;
+          changed = true;
+        }
+        if (changed) await dbPut('posts', post);
+      }
+
+      localTombstones = await dbAll('tombstones');
+      for (const tomb of localTombstones) {
+        if (!serverTombstoneIds.has(tomb.syncId) && !tomb.dirty) {
+          tomb.dirty = true;
+          await dbPut('tombstones', tomb);
+        }
+      }
+      await reloadPosts();
+      renderAll();
+      refreshDetailIfOpen();
+      renderSyncStatus();
+    }
+    async function pushLocalChanges() {
+      await ensureLocalSyncFields();
+      const dirtyPosts = allPosts.filter(p => p.dirty)
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      for (const post of dirtyPosts) await uploadPostImages(post);
+
+      const dirtyTombstones = localTombstones.filter(t => t.dirty);
+      const chunks = [];
+      for (let i = 0; i < dirtyPosts.length; i += 50) chunks.push({ posts: dirtyPosts.slice(i, i + 50), tombstones: [] });
+      for (let i = 0; i < dirtyTombstones.length; i += 100) chunks.push({ posts: [], tombstones: dirtyTombstones.slice(i, i + 100) });
+      if (!chunks.length) return;
+
+      const applied = new Set();
+      for (const chunk of chunks) {
+        const result = await apiFetch('/api/sync', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            posts: chunk.posts.map(serializePost),
+            tombstones: chunk.tombstones.map(t => ({ syncId: t.syncId, deletedAt: t.deletedAt }))
+          })
+        });
+        for (const item of result.results || []) {
+          if (item.status === 'applied') applied.add(item.syncId);
+          else if (item.reason === 'missing-image') throw new Error('画像の送信が終わっていない投稿があります');
+        }
+      }
+
+      for (const post of dirtyPosts) {
+        if (!applied.has(post.syncId)) continue;
+        const current = byId(post.id);
+        if (current && current.updatedAt === post.updatedAt) {
+          current.dirty = false;
+          await dbPut('posts', current);
+        }
+      }
+      for (const tomb of dirtyTombstones) {
+        if (!applied.has(tomb.syncId)) continue;
+        tomb.dirty = false;
+        await dbPut('tombstones', tomb);
+      }
+      localTombstones = await dbAll('tombstones');
+      await reloadPosts();
+    }
+    async function hydrateRemoteImages() {
+      if (imageHydrationPromise) return imageHydrationPromise;
+      imageHydrationPromise = (async () => {
+        const posts = await dbAll('posts');
+        for (const post of posts) {
+          let changed = false;
+          for (let i = 0; i < (post.images || []).length; i++) {
+            const src = post.images[i];
+            if (typeof src !== 'string' || !src.startsWith('/api/images/')) continue;
+            try {
+              const res = await fetch(src, { credentials: 'same-origin', cache: 'no-store' });
+              if (!res.ok) continue;
+              post.images[i] = await blobToDataUrl(await res.blob());
+              changed = true;
+            } catch (_) { /* 次回同期で再試行 */ }
+          }
+          if (changed) await dbPut('posts', post);
+        }
+        await reloadPosts();
+        renderAll();
+        refreshDetailIfOpen();
+      })().finally(() => { imageHydrationPromise = null; });
+      return imageHydrationPromise;
+    }
+    async function performSync(state) {
+      const firstState = state || await apiFetch('/api/posts', { method: 'GET' });
+      await mergeServerState(firstState);
+      await pushLocalChanges();
+      const finalState = await apiFetch('/api/posts', { method: 'GET' });
+      await mergeServerState(finalState);
+      syncLastAt = Date.now();
+      syncError = '';
+      syncWaitingMigration = false;
+      await setSetting('syncLastAt', syncLastAt);
+      renderSyncStatus();
+      hydrateRemoteImages();
+    }
+    async function syncNow(options) {
+      const opts = options || {};
+      if (syncBusy) return false;
+      if (!syncConnected) {
+        if (!opts.silent) showToast('先に合言葉でつないでね');
+        renderSyncStatus();
+        return false;
+      }
+      syncBusy = true;
+      syncError = '';
+      renderSyncStatus();
+      try {
+        const session = await apiFetch('/api/session', { method: 'GET' });
+        if (!session.authenticated) {
+          syncConnected = false;
+          await setSetting('syncConnected', false);
+          throw new Error('接続が切れています。合言葉を入れ直してね');
+        }
+        await performSync(opts.state);
+        if (!syncMigrated) {
+          syncMigrated = true;
+          await setSetting('syncMigrated', true);
+        }
+        if (!opts.silent) showToast('同期しました');
+        return true;
+      } catch (error) {
+        syncError = error.message || '通信に失敗しました';
+        if (!opts.silent) showToast(syncError);
+        return false;
+      } finally {
+        syncBusy = false;
+        renderSyncStatus();
+      }
+    }
+    function scheduleSync() {
+      renderSyncStatus();
+      if (!syncConnected || !syncMigrated) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => { syncNow({ silent: true }); }, 800);
+    }
+    async function touchPostForSync(post) {
+      normalizePost(post);
+      post.updatedAt = Date.now();
+      post.dirty = true;
+      const parent = post.parentId != null ? byId(post.parentId) : null;
+      post.parentSyncId = parent ? parent.syncId : (post.parentSyncId || null);
+    }
+    async function connectSync() {
+      const input = document.getElementById('syncPasscode');
+      const passcode = input.value;
+      if (!passcode) { showToast('合言葉を入れてね'); input.focus(); return; }
+      syncBusy = true;
+      syncError = '';
+      renderSyncStatus();
+      try {
+        await apiFetch('/api/login', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ passcode })
+        });
+        input.value = '';
+        syncConnected = true;
+        await setSetting('syncConnected', true);
+        const state = await apiFetch('/api/posts', { method: 'GET' });
+        await ensureLocalSyncFields();
+        if (!syncMigrated && allPosts.length > 0) {
+          syncWaitingMigration = true;
+          syncBusy = false;
+          renderSyncStatus();
+          askConfirm(
+            'この端末の日記 ' + allPosts.length + ' 件をサーバー保存へ移します。サーバー側に ' + (state.posts || []).length + ' 件ある場合は、消さずに両方を合わせます。端末内のデータもそのまま残ります。',
+            '移して同期する',
+            async () => {
+              syncWaitingMigration = false;
+              await syncNow({ state });
+            },
+            true
+          );
+          return;
+        }
+        syncBusy = false;
+        await syncNow({ state });
+      } catch (error) {
+        syncError = error.message || '接続できませんでした';
+        showToast(syncError);
+      } finally {
+        syncBusy = false;
+        renderSyncStatus();
+      }
+    }
+    async function disconnectSync() {
+      try {
+        await apiFetch('/api/logout', { method: 'POST' });
+      } catch (_) { /* 端末側の接続表示は外す */ }
+      syncConnected = false;
+      syncWaitingMigration = false;
+      syncError = '';
+      await setSetting('syncConnected', false);
+      renderSyncStatus();
+      showToast('接続を外しました。日記はこの端末に残っています');
+    }
 
     /* ============ 画像処理 ============ */
     function processImageFile(file) {
@@ -1586,7 +2021,10 @@
       if (room <= 0) { showToast('画像は4枚までです'); return; }
       const list = [...files].slice(0, room);
       for (const f of list) {
-        try { pendingImages[kind].push(await processImageFile(f)); }
+        try {
+          pendingImages[kind].push(await processImageFile(f));
+          pendingImageIds[kind].push(newSyncId());
+        }
         catch (e) { showToast('読み込めない画像がありました'); }
       }
       renderPreviews(kind);
@@ -1606,15 +2044,18 @@
       const text = document.getElementById('postInput').value.trim();
       if (!text && !pendingImages.post.length) { showToast('何か書いてから、しまってね'); return; }
       const when = fromLocalInputValue(document.getElementById('postWhen').value);
+      const now = Date.now();
       const post = {
-        text, images: [...pendingImages.post],
-        createdAt: when != null ? when : Date.now(),
-        parentId: null, isFavorite: false
+        syncId: newSyncId(), author: 'yugo',
+        text, images: [...pendingImages.post], imageIds: [...pendingImageIds.post],
+        createdAt: when != null ? when : now, updatedAt: now,
+        parentId: null, parentSyncId: null, isFavorite: false, dirty: true
       };
       post.id = await dbPut('posts', post);
       document.getElementById('postInput').value = '';
       localStorage.removeItem('myx5_draft');
       pendingImages.post = [];
+      pendingImageIds.post = [];
       renderPreviews('post');
       updateCharCount('post');
       closeComposeVisual();
@@ -1628,6 +2069,7 @@
       if (row) { row.classList.add('card-enter'); row.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
       vibrate(12);
       showToast('引き出しにしまいました');
+      scheduleSync();
     }
     function openContinue(id, skipLayer) {
       const target = byId(id);
@@ -1638,6 +2080,7 @@
       document.getElementById('continueInput').value = draft || '';
       document.getElementById('continueWhen').value = toLocalInputValue(Date.now());
       pendingImages.continue = [];
+      pendingImageIds.continue = [];
       renderPreviews('continue');
       updateCharCount('continue');
       document.getElementById('continueModal').classList.add('show');
@@ -1653,14 +2096,19 @@
       const text = document.getElementById('continueInput').value.trim();
       if (!text && !pendingImages.continue.length) { showToast('何か書いてから、しまってね'); return; }
       const when = fromLocalInputValue(document.getElementById('continueWhen').value);
+      const parent = byId(continueTargetId);
+      const now = Date.now();
       const post = {
-        text, images: [...pendingImages.continue],
-        createdAt: when != null ? when : Date.now(),
-        parentId: continueTargetId, isFavorite: false
+        syncId: newSyncId(), author: 'yugo',
+        text, images: [...pendingImages.continue], imageIds: [...pendingImageIds.continue],
+        createdAt: when != null ? when : now, updatedAt: now,
+        parentId: continueTargetId, parentSyncId: parent ? parent.syncId : null,
+        isFavorite: false, dirty: true
       };
       post.id = await dbPut('posts', post);
       localStorage.removeItem('myx5_draft_continue_' + continueTargetId);
       pendingImages.continue = [];
+      pendingImageIds.continue = [];
       closeContinueVisual();
       await reloadPosts();
       renderAll();
@@ -1668,6 +2116,7 @@
       uiCloseLayer('continue');
       vibrate(12);
       showToast('つづきをしまいました');
+      scheduleSync();
     }
     function openEdit(id, skipLayer) {
       const post = byId(id);
@@ -1675,7 +2124,9 @@
       editingId = id;
       document.getElementById('editInput').value = post.text || '';
       document.getElementById('editWhen').value = toLocalInputValue(post.createdAt || Date.now());
+      normalizePost(post);
       pendingImages.edit = [...(post.images || [])];
+      pendingImageIds.edit = [...(post.imageIds || [])];
       renderPreviews('edit');
       updateCharCount('edit');
       document.getElementById('editModal').classList.add('show');
@@ -1695,7 +2146,9 @@
       const when = fromLocalInputValue(document.getElementById('editWhen').value);
       post.text = text;
       post.images = [...pendingImages.edit];
+      post.imageIds = [...pendingImageIds.edit];
       if (when != null) post.createdAt = when;
+      await touchPostForSync(post);
       await dbPut('posts', post);
       closeEditVisual();
       await reloadPosts();
@@ -1703,6 +2156,7 @@
       refreshDetailIfOpen();
       uiCloseLayer('edit');
       showToast('なおしました');
+      scheduleSync();
     }
 
     /* ============ お気に入り・削除 ============ */
@@ -1710,18 +2164,27 @@
       const post = byId(id);
       if (!post) return;
       post.isFavorite = !post.isFavorite;
+      await touchPostForSync(post);
       await dbPut('posts', post);
       if (post.isFavorite) vibrate(10);
       await reloadPosts();
       renderAll();
       refreshDetailIfOpen();
+      scheduleSync();
     }
     async function deletePostTree(id) {
       const targets = [byId(id), ...descendantsOf(id)].filter(Boolean);
-      for (const t of targets) await dbDelete('posts', t.id);
+      const deletedAt = Date.now();
+      for (const t of targets) {
+        normalizePost(t);
+        await dbPut('tombstones', { syncId: t.syncId, deletedAt, dirty: true });
+        await dbDelete('posts', t.id);
+      }
+      localTombstones = await dbAll('tombstones');
       await reloadPosts();
       renderAll();
       refreshDetailIfOpen();
+      scheduleSync();
     }
 
     /* ============ 確認シート ============ */
@@ -1818,14 +2281,50 @@
       return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
     }
     async function exportData() {
+      await ensureLocalSyncFields();
       const posts = await dbAll('posts');
-      const settings = await dbAll('settings');
+      const settings = (await dbAll('settings'))
+        .filter(s => !['pin', 'syncConnected', 'syncMigrated', 'syncLastAt'].includes(s.key));
+      let remoteImageFailed = false;
+      const exportedPosts = [];
+      for (const post of posts) {
+        const images = [];
+        for (const src of post.images || []) {
+          if (typeof src === 'string' && src.startsWith('/api/images/')) {
+            try {
+              const res = await fetch(src, { credentials: 'same-origin', cache: 'no-store' });
+              if (!res.ok) throw new Error('image fetch failed');
+              images.push(await blobToDataUrl(await res.blob()));
+            } catch (_) {
+              remoteImageFailed = true;
+              images.push(src);
+            }
+          } else {
+            images.push(src);
+          }
+        }
+        exportedPosts.push({
+          id: post.id,
+          syncId: post.syncId,
+          author: 'yugo',
+          parentId: post.parentId,
+          parentSyncId: post.parentSyncId || null,
+          text: post.text || '',
+          images,
+          imageIds: [...(post.imageIds || [])],
+          createdAt: post.createdAt,
+          updatedAt: post.updatedAt,
+          isFavorite: !!post.isFavorite
+        });
+      }
       const data = {
-        app: 'MyX', version: '5.0', exportedAt: new Date().toISOString(),
-        settings, posts
+        app: 'MyX', version: '6.0', exportedAt: new Date().toISOString(),
+        settings, posts: exportedPosts
       };
       downloadFile('ひきだしにっき_backup_' + dateStamp() + '.json', JSON.stringify(data, null, 2), 'application/json');
-      showToast('バックアップを書き出しました');
+      showToast(remoteImageFailed
+        ? '書き出しました（画像の一部は接続後に再書き出ししてね）'
+        : 'バックアップを書き出しました');
     }
     function exportText() {
       const sorted = [...allPosts].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -1851,44 +2350,88 @@
         showToast('ひきだしにっきのバックアップではないようです');
         return;
       }
+      await ensureLocalSyncFields();
       const sig = (p) => [p.createdAt || 0, p.text || '', (p.images || []).length].join('|');
       const existing = new Map(allPosts.map(p => [sig(p), p]));
+      const existingBySyncId = new Map(allPosts.map(p => [p.syncId, p]));
+      const usedImageIds = new Set(allPosts.flatMap(p => p.imageIds || []));
       const idMap = new Map();
+      const syncIdMap = new Map();
       let added = 0, skipped = 0;
       const incoming = [...data.posts].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
       for (const raw of incoming) {
         if (!raw || typeof raw !== 'object' || typeof raw.text !== 'string') { skipped++; continue; }
         const images = Array.isArray(raw.images) ? raw.images.filter(s => typeof s === 'string') : [];
-        const dupe = existing.get(sig(raw));
-        if (dupe) { if (raw.id != null) idMap.set(raw.id, dupe.id); skipped++; continue; }
+        const dupe = (raw.syncId && existingBySyncId.get(raw.syncId)) || existing.get(sig(raw));
+        if (dupe) {
+          if (raw.id != null) idMap.set(raw.id, dupe.id);
+          if (raw.syncId) syncIdMap.set(raw.syncId, dupe.syncId);
+          skipped++;
+          continue;
+        }
+        const syncId = typeof raw.syncId === 'string' && raw.syncId ? raw.syncId : newSyncId();
+        const imageIds = images.map((_, i) => {
+          const candidate = Array.isArray(raw.imageIds) ? raw.imageIds[i] : null;
+          if (typeof candidate === 'string' && candidate && !usedImageIds.has(candidate)) {
+            usedImageIds.add(candidate);
+            return candidate;
+          }
+          const generated = newSyncId();
+          usedImageIds.add(generated);
+          return generated;
+        });
         const post = {
-          text: raw.text, images,
+          syncId, author: 'yugo',
+          text: raw.text, images, imageIds,
           createdAt: Number(raw.createdAt) || Date.now(),
+          updatedAt: Date.now() + added,
           parentId: null,
-          isFavorite: !!raw.isFavorite
+          parentSyncId: raw.parentSyncId || null,
+          isFavorite: !!raw.isFavorite,
+          dirty: true
         };
         post.id = await dbPut('posts', post);
+        await dbDelete('tombstones', syncId);
         existing.set(sig(post), post);
+        existingBySyncId.set(syncId, post);
         if (raw.id != null) idMap.set(raw.id, post.id);
-        if (raw.parentId != null) { post._pendingParent = raw.parentId; pendingParents.push(post); }
+        if (raw.syncId) syncIdMap.set(raw.syncId, syncId);
+        if (raw.parentId != null || raw.parentSyncId) {
+          post._pendingParent = raw.parentId;
+          post._pendingParentSyncId = raw.parentSyncId;
+          pendingParents.push(post);
+        }
         added++;
       }
       for (const post of pendingParents) {
         const mapped = idMap.get(post._pendingParent);
-        if (mapped != null && mapped !== post.id) { post.parentId = mapped; await dbPut('posts', post); }
+        const mappedSyncId = syncIdMap.get(post._pendingParentSyncId) || post.parentSyncId;
+        const parent = mapped != null
+          ? [...existingBySyncId.values()].find(p => p.id === mapped)
+          : existingBySyncId.get(mappedSyncId);
+        if (parent && parent.id !== post.id) {
+          post.parentId = parent.id;
+          post.parentSyncId = parent.syncId;
+          await dbPut('posts', post);
+        }
         delete post._pendingParent;
+        delete post._pendingParentSyncId;
       }
       pendingParents.length = 0;
       if (Array.isArray(data.settings)) {
         for (const s of data.settings) {
-          if (s && typeof s.key === 'string' && s.key !== 'pin') await setSetting(s.key, s.value);
+          if (s && typeof s.key === 'string' && !['pin', 'syncConnected', 'syncMigrated', 'syncLastAt'].includes(s.key)) {
+            await setSetting(s.key, s.value);
+          }
         }
       }
       pinStored = (await getSetting('pin')) || null;
+      localTombstones = await dbAll('tombstones');
       await reloadPosts();
       renderAll();
       refreshDetailIfOpen();
       showToast(added + ' 件を戻しました' + (skipped ? '（' + skipped + ' 件は重複などでスキップ）' : ''));
+      scheduleSync();
     }
 
     /* ============ PINロック ============ */
@@ -2075,10 +2618,14 @@
         }
         case 'remove-image':
           pendingImages[el.dataset.kind].splice(Number(el.dataset.idx), 1);
+          pendingImageIds[el.dataset.kind].splice(Number(el.dataset.idx), 1);
           renderPreviews(el.dataset.kind);
           break;
         case 'confirm-no': closeConfirm(); break;
         case 'confirm-yes': { const cb = confirmCallback; closeConfirm(); if (cb) await cb(); break; }
+        case 'sync-connect': await connectSync(); break;
+        case 'sync-now': await syncNow(); break;
+        case 'sync-disconnect': await disconnectSync(); break;
         case 'export': await exportData(); break;
         case 'export-text': exportText(); break;
         case 'import': document.getElementById('importFileInput').click(); break;
@@ -2273,6 +2820,11 @@
         showLock('unlock');
       }
       hiddenAt = null;
+      scheduleSync();
+    });
+    window.addEventListener('online', scheduleSync);
+    document.getElementById('syncPasscode').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') connectSync();
     });
 
     window.addEventListener('resize', updateHeaderH);
@@ -2281,14 +2833,20 @@
     (async function init() {
       await openDB();
       pinStored = (await getSetting('pin')) || null;
-      await reloadPosts();
+      syncConnected = !!(await getSetting('syncConnected'));
+      syncMigrated = !!(await getSetting('syncMigrated'));
+      syncLastAt = Number(await getSetting('syncLastAt')) || 0;
+      await ensureLocalSyncFields();
       applyFontSize();
       renderAll();
+      renderSyncStatus();
       showView('home');
       if (pinStored) showLock('unlock');
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js').catch(() => { /* noop */ });
       }
+      if (syncConnected && syncMigrated) syncNow({ silent: true });
+      else if (syncConnected && !syncMigrated && allPosts.length === 0) syncNow({ silent: true });
     })();
   </script>
 </body>
