@@ -156,6 +156,39 @@
     .bubble.main-target { border: 1.6px solid var(--accent); }
     .bubble-text { font-size: var(--post-font); line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
     .hashtag { color: var(--accent-deep); font-weight: 600; cursor: pointer; }
+    .tag-chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+    .tag-chip {
+      border: 1px solid var(--border); background-color: var(--bg); color: var(--accent-deep);
+      border-radius: 9999px; padding: 4px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .tag-chip:active { background-color: var(--accent-soft); }
+    .selected-tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .selected-tag-row:empty { display: none; }
+    .selected-tag-chip { display: inline-flex; align-items: center; gap: 5px; background-color: var(--accent-soft); border-color: transparent; }
+    .selected-tag-chip .remove { font-size: 11px; color: var(--muted); }
+    .tag-picker-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+    .tag-picker-title { font-size: 16px; font-weight: 800; }
+    .tag-picker-note { color: var(--muted); font-size: 12.5px; line-height: 1.6; margin: 0 2px 12px; }
+    .tag-picker-list { display: flex; flex-wrap: wrap; gap: 8px; max-height: 42dvh; overflow-y: auto; padding: 2px; }
+    .tag-picker-chip { padding: 8px 13px; font-size: 13.5px; background-color: var(--surface); }
+    .tag-picker-chip.selected { background-color: var(--accent); border-color: var(--accent); color: #fff; }
+    .tag-picker-chip small { opacity: 0.72; font-weight: 600; margin-left: 3px; }
+    .tag-picker-empty { color: var(--muted); font-size: 13.5px; line-height: 1.7; padding: 8px 2px; }
+    .tag-new-row { display: flex; gap: 8px; margin-top: 16px; }
+    .tag-new-input {
+      flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 9999px;
+      background-color: var(--bg); color: var(--text); padding: 11px 15px; font-size: 15px; outline: none; font-family: inherit;
+    }
+    .tag-new-input:focus { border-color: var(--accent); }
+    .tag-add-btn {
+      border: none; border-radius: 9999px; background-color: #37332b; color: #fff;
+      padding: 0 18px; font-size: 14px; font-weight: 800; cursor: pointer;
+    }
+    .tag-picker-done {
+      display: block; width: 100%; margin-top: 14px; border: 1px solid var(--border);
+      background: none; color: var(--text); border-radius: 9999px; padding: 13px;
+      font-size: 15px; font-weight: 800; cursor: pointer;
+    }
     .bubble-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
     .bubble-date { font-size: 11px; color: var(--muted); }
     .fav-mark { color: var(--heart); font-size: 13px; }
@@ -621,6 +654,7 @@
       </div>
       <textarea id="postInput" placeholder="ふと思ったことを、書き留める"></textarea>
       <div class="preview-row" id="postImagePreviewArea"></div>
+      <div class="selected-tag-row" id="postSelectedTags"></div>
       <div class="when-row">
         <input type="datetime-local" class="when-input" id="postWhen">
       </div>
@@ -654,6 +688,7 @@
       </div>
       <textarea id="continueInput" placeholder="それから…"></textarea>
       <div class="preview-row" id="continueImagePreviewArea"></div>
+      <div class="selected-tag-row" id="continueSelectedTags"></div>
       <div class="when-row">
         <input type="datetime-local" class="when-input" id="continueWhen">
       </div>
@@ -683,6 +718,7 @@
       </div>
       <textarea id="editInput" placeholder="ふと思ったことを、書き留める"></textarea>
       <div class="preview-row" id="editImagePreviewArea"></div>
+      <div class="selected-tag-row" id="editSelectedTags"></div>
       <div class="when-row">
         <input type="datetime-local" class="when-input" id="editWhen">
       </div>
@@ -748,6 +784,23 @@
       <button class="sheet-item" data-action="sheet-edit">なおす（編集）</button>
       <button class="sheet-item danger" data-action="sheet-delete">捨てる（削除）</button>
       <button class="sheet-item cancel" data-action="sheet-close">やめる</button>
+    </div>
+  </div>
+
+  <!-- タグ選択シート -->
+  <div class="sheet" id="tagPickerSheet">
+    <div class="sheet-box">
+      <div class="tag-picker-head">
+        <span class="tag-picker-title">タグをつける</span>
+        <button class="btn-ghost" data-action="tag-picker-close">閉じる</button>
+      </div>
+      <p class="tag-picker-note">本文の外にチップとして付きます。使ったことのあるタグは、そのまま選べます。</p>
+      <div class="tag-picker-list" id="tagPickerList"></div>
+      <div class="tag-new-row">
+        <input class="tag-new-input" id="tagNewInput" type="text" placeholder="新しいタグ（#は不要）" autocomplete="off">
+        <button class="tag-add-btn" data-action="tag-add">追加</button>
+      </div>
+      <button class="tag-picker-done" data-action="tag-picker-close">できた</button>
     </div>
   </div>
 
@@ -829,6 +882,25 @@
       let m;
       while ((m = re.exec(String(text || ''))) !== null) tags.push(m[1]);
       return tags;
+    }
+    function cleanTagName(value) {
+      return String(value || '').trim().replace(/^#+/, '').replace(/[\s#]+/g, '').slice(0, 40);
+    }
+    function normalizeTags(value) {
+      if (!Array.isArray(value)) return [];
+      const out = [];
+      value.forEach(v => {
+        const tag = cleanTagName(v);
+        if (tag && !out.includes(tag)) out.push(tag);
+      });
+      return out.slice(0, 12);
+    }
+    function tagsOf(post) {
+      return normalizeTags([...(Array.isArray(post && post.tags) ? post.tags : []), ...extractTags(post && post.text || '')]);
+    }
+    function chipTagsOf(post) {
+      const inline = extractTags(post && post.text || '');
+      return normalizeTags(post && post.tags).filter(tag => !inline.includes(tag));
     }
     const WEEK_CHARS = ['日', '月', '火', '水', '木', '金', '土'];
     function pad2(n) { return String(n).padStart(2, '0'); }
@@ -972,6 +1044,7 @@
       else if (name === 'continue') closeContinueVisual();
       else if (name === 'edit') closeEditVisual();
       else if (name === 'actions') closeActionSheetVisual();
+      else if (name === 'tag-picker') closeTagPickerVisual();
       else if (name === 'confirm') closeConfirmVisual();
     }
     function gotoView(name) {
@@ -989,6 +1062,8 @@
     let calCursor = null; // Date（月初）
     const pendingImages = { post: [], continue: [], edit: [] };
     const pendingImageIds = { post: [], continue: [], edit: [] };
+    const pendingTags = { post: [], continue: [], edit: [] };
+    let tagPickerKind = 'post';
 
     function byId(id) { return allPosts.find(p => p.id === id) || null; }
     function childrenOf(id) {
@@ -1045,6 +1120,8 @@
       if (!post.syncId) { post.syncId = newSyncId(); changed = true; }
       if (!post.author) { post.author = 'yugo'; changed = true; }
       if (!post.updatedAt) { post.updatedAt = post.createdAt || Date.now(); changed = true; }
+      const cleanTags = normalizeTags(post.tags);
+      if (JSON.stringify(post.tags || []) !== JSON.stringify(cleanTags)) { post.tags = cleanTags; changed = true; }
       if (!Array.isArray(post.images)) { post.images = []; changed = true; }
       if (!Array.isArray(post.imageIds)) { post.imageIds = []; changed = true; }
       while (post.imageIds.length < post.images.length) { post.imageIds.push(newSyncId()); changed = true; }
@@ -1147,6 +1224,7 @@
         createdAt: post.createdAt || Date.now(),
         updatedAt: post.updatedAt || post.createdAt || Date.now(),
         isFavorite: !!post.isFavorite,
+        tags: normalizeTags(post.tags),
         imageIds: [...(post.imageIds || [])]
       };
     }
@@ -1186,6 +1264,7 @@
             createdAt: remote.createdAt || Date.now(),
             updatedAt: remote.updatedAt || remote.createdAt || Date.now(),
             isFavorite: !!remote.isFavorite,
+            tags: normalizeTags(remote.tags),
             dirty: false
           };
           post.id = await dbPut('posts', post);
@@ -1196,6 +1275,7 @@
           local.createdAt = remote.createdAt || local.createdAt;
           local.updatedAt = remote.updatedAt || local.updatedAt;
           local.isFavorite = !!remote.isFavorite;
+          local.tags = normalizeTags(remote.tags);
           local.parentSyncId = remote.parentSyncId || null;
           local.imageIds = [...(remote.imageIds || [])];
           local.images = local.imageIds.map(id => {
@@ -1487,9 +1567,26 @@
       const text = document.createElement('div');
       text.className = 'bubble-text';
       text.innerHTML = formatWithTags(post.text || '');
+      text.querySelectorAll('.hashtag').forEach(el => {
+        el.addEventListener('click', (e) => { e.stopPropagation(); filterByTag(el.dataset.tag); });
+      });
       bubble.appendChild(text);
       const imgs = buildImagesEl(post);
       if (imgs) bubble.appendChild(imgs);
+      const chipTags = chipTagsOf(post);
+      if (chipTags.length) {
+        const chipRow = document.createElement('div');
+        chipRow.className = 'tag-chip-row';
+        chipTags.forEach(tag => {
+          const chip = document.createElement('button');
+          chip.className = 'tag-chip';
+          chip.type = 'button';
+          chip.textContent = '#' + tag;
+          chip.addEventListener('click', (e) => { e.stopPropagation(); filterByTag(tag); });
+          chipRow.appendChild(chip);
+        });
+        bubble.appendChild(chipRow);
+      }
       const meta = document.createElement('div');
       meta.className = 'bubble-meta';
       let hasMeta = false;
@@ -1586,7 +1683,7 @@
     /* ============ ホーム（ラベル・週ストリップ・メモリー） ============ */
     function tagCounts() {
       const map = new Map();
-      allPosts.forEach(p => extractTags(p.text || '').forEach(t => map.set(t, (map.get(t) || 0) + 1)));
+      allPosts.forEach(p => tagsOf(p).forEach(t => map.set(t, (map.get(t) || 0) + 1)));
       return [...map.entries()].sort((a, b) => b[1] - a[1]);
     }
     function parseDayKey(key) {
@@ -1604,6 +1701,15 @@
       homeMode = 'day';
       renderHome();
       window.scrollTo(0, 0);
+    }
+    function filterByTag(tag) {
+      labelFilter = tag;
+      homeMode = 'filter';
+      closeDetailVisual();
+      showView('home');
+      renderHome();
+      window.scrollTo(0, 0);
+      unwindLayersSilent();
     }
     function renderWeekStrip() {
       const box = document.getElementById('weekDays');
@@ -1655,7 +1761,7 @@
     }
     function filteredPosts() {
       if (labelFilter === 'fav') return allPosts.filter(p => p.isFavorite);
-      return allPosts.filter(p => extractTags(p.text || '').includes(labelFilter));
+      return allPosts.filter(p => tagsOf(p).includes(labelFilter));
     }
     function renderDayEntries(container, posts) {
       container.textContent = '';
@@ -1776,7 +1882,7 @@
     /* ============ 検索・メディア ============ */
     function renderSearch() {
       const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-      const results = q ? allPosts.filter(p => (p.text || '').toLowerCase().includes(q)) : [];
+      const results = q ? allPosts.filter(p => ((p.text || '') + ' ' + tagsOf(p).map(t => '#' + t).join(' ')).toLowerCase().includes(q)) : [];
       renderDayGroups(document.getElementById('searchResults'), results, {
         flat: true, showDate: true,
         emptyText: q ? '見つかりませんでした。' : '言葉を入れると、つぶやきを探します。'
@@ -1885,7 +1991,7 @@
         rows.push({ key: 'fav', title: '♥ お気に入り', count: favs.length, latest: Math.max(...favs.map(p => p.createdAt || 0)) });
       }
       const counts = new Map();
-      allPosts.forEach(p => extractTags(p.text || '').forEach(t => {
+      allPosts.forEach(p => tagsOf(p).forEach(t => {
         const cur = counts.get(t) || { count: 0, latest: 0 };
         cur.count++;
         cur.latest = Math.max(cur.latest, p.createdAt || 0);
@@ -1896,7 +2002,7 @@
       if (!rows.length) {
         const e = document.createElement('div');
         e.className = 'empty-state';
-        e.textContent = 'タグはまだありません。\nつぶやきに #ごはん のように書くと、ここに並びます。';
+        e.textContent = 'タグはまだありません。\n書く画面の ＃ ボタンから付けると、ここに並びます。';
         list.appendChild(e);
         return;
       }
@@ -2036,10 +2142,105 @@
       }
       renderPreviews(kind);
     }
+    function allKnownTags() {
+      const counts = new Map();
+      allPosts.forEach(p => tagsOf(p).forEach(tag => {
+        const cur = counts.get(tag) || { tag, count: 0, latest: 0 };
+        cur.count++;
+        cur.latest = Math.max(cur.latest, p.createdAt || 0);
+        counts.set(tag, cur);
+      }));
+      return [...counts.values()].sort((a, b) => b.count - a.count || b.latest - a.latest);
+    }
+    function renderSelectedTags(kind) {
+      if (kind === 'post') localStorage.setItem('myx5_draft_tags', JSON.stringify(pendingTags.post));
+      if (kind === 'continue' && continueTargetId != null) {
+        localStorage.setItem('myx5_draft_continue_tags_' + continueTargetId, JSON.stringify(pendingTags.continue));
+      }
+      const area = document.getElementById(kind + 'SelectedTags');
+      if (!area) return;
+      area.textContent = '';
+      pendingTags[kind].forEach(tag => {
+        const chip = document.createElement('button');
+        chip.className = 'tag-chip selected-tag-chip';
+        chip.type = 'button';
+        chip.dataset.action = 'remove-selected-tag';
+        chip.dataset.kind = kind;
+        chip.dataset.tag = tag;
+        chip.textContent = '#' + tag + ' ';
+        const remove = document.createElement('span');
+        remove.className = 'remove';
+        remove.textContent = '✕';
+        chip.appendChild(remove);
+        area.appendChild(chip);
+      });
+    }
+    function renderTagPicker() {
+      const list = document.getElementById('tagPickerList');
+      list.textContent = '';
+      const known = allKnownTags();
+      const knownNames = new Set(known.map(item => item.tag));
+      pendingTags[tagPickerKind].forEach(tag => {
+        if (!knownNames.has(tag)) known.unshift({ tag, count: 0, latest: Date.now() });
+      });
+      if (!known.length) {
+        const empty = document.createElement('div');
+        empty.className = 'tag-picker-empty';
+        empty.textContent = 'まだタグがありません。下から最初のタグを作ってね。';
+        list.appendChild(empty);
+        return;
+      }
+      known.forEach(item => {
+        const chip = document.createElement('button');
+        chip.className = 'tag-chip tag-picker-chip' + (pendingTags[tagPickerKind].includes(item.tag) ? ' selected' : '');
+        chip.type = 'button';
+        chip.dataset.action = 'tag-toggle';
+        chip.dataset.tag = item.tag;
+        chip.textContent = '#' + item.tag;
+        if (item.count) {
+          const small = document.createElement('small');
+          small.textContent = item.count;
+          chip.appendChild(small);
+        }
+        list.appendChild(chip);
+      });
+    }
+    function openTagPicker(kind) {
+      tagPickerKind = kind;
+      document.getElementById('tagNewInput').value = '';
+      renderTagPicker();
+      document.getElementById('tagPickerSheet').classList.add('show');
+      pushLayer('tag-picker');
+    }
+    function closeTagPickerVisual() { document.getElementById('tagPickerSheet').classList.remove('show'); }
+    function closeTagPicker() { uiCloseLayer('tag-picker'); }
+    function togglePendingTag(tag) {
+      const clean = cleanTagName(tag);
+      if (!clean) return;
+      const list = pendingTags[tagPickerKind];
+      const idx = list.indexOf(clean);
+      if (idx >= 0) list.splice(idx, 1);
+      else if (list.length >= 12) { showToast('タグは12個までです'); return; }
+      else list.push(clean);
+      renderSelectedTags(tagPickerKind);
+      renderTagPicker();
+    }
+    function addNewTagFromInput() {
+      const input = document.getElementById('tagNewInput');
+      const tag = cleanTagName(input.value);
+      if (!tag) { showToast('タグ名を入れてね'); return; }
+      if (!pendingTags[tagPickerKind].includes(tag)) togglePendingTag(tag);
+      else renderTagPicker();
+      input.value = '';
+      input.focus();
+    }
     function openCompose() {
       const saved = localStorage.getItem('myx5_draft');
       if (saved && !document.getElementById('postInput').value) document.getElementById('postInput').value = saved;
       document.getElementById('postWhen').value = toLocalInputValue(Date.now());
+      try { pendingTags.post = normalizeTags(JSON.parse(localStorage.getItem('myx5_draft_tags') || '[]')); }
+      catch (e) { pendingTags.post = []; }
+      renderSelectedTags('post');
       updateCharCount('post');
       document.getElementById('composeModal').classList.add('show');
       pushLayer('compose');
@@ -2056,11 +2257,14 @@
         syncId: newSyncId(), author: 'yugo',
         text, images: [...pendingImages.post], imageIds: [...pendingImageIds.post],
         createdAt: when != null ? when : now, updatedAt: now,
-        parentId: null, parentSyncId: null, isFavorite: false, dirty: true
+        parentId: null, parentSyncId: null, isFavorite: false, tags: [...pendingTags.post], dirty: true
       };
       post.id = await dbPut('posts', post);
       document.getElementById('postInput').value = '';
       localStorage.removeItem('myx5_draft');
+      localStorage.removeItem('myx5_draft_tags');
+      pendingTags.post = [];
+      renderSelectedTags('post');
       pendingImages.post = [];
       pendingImageIds.post = [];
       renderPreviews('post');
@@ -2088,6 +2292,9 @@
       document.getElementById('continueWhen').value = toLocalInputValue(Date.now());
       pendingImages.continue = [];
       pendingImageIds.continue = [];
+      try { pendingTags.continue = normalizeTags(JSON.parse(localStorage.getItem('myx5_draft_continue_tags_' + id) || '[]')); }
+      catch (e) { pendingTags.continue = []; }
+      renderSelectedTags('continue');
       renderPreviews('continue');
       updateCharCount('continue');
       document.getElementById('continueModal').classList.add('show');
@@ -2110,10 +2317,13 @@
         text, images: [...pendingImages.continue], imageIds: [...pendingImageIds.continue],
         createdAt: when != null ? when : now, updatedAt: now,
         parentId: continueTargetId, parentSyncId: parent ? parent.syncId : null,
-        isFavorite: false, dirty: true
+        isFavorite: false, tags: [...pendingTags.continue], dirty: true
       };
       post.id = await dbPut('posts', post);
       localStorage.removeItem('myx5_draft_continue_' + continueTargetId);
+      localStorage.removeItem('myx5_draft_continue_tags_' + continueTargetId);
+      pendingTags.continue = [];
+      renderSelectedTags('continue');
       pendingImages.continue = [];
       pendingImageIds.continue = [];
       closeContinueVisual();
@@ -2134,6 +2344,8 @@
       normalizePost(post);
       pendingImages.edit = [...(post.images || [])];
       pendingImageIds.edit = [...(post.imageIds || [])];
+      pendingTags.edit = normalizeTags(post.tags);
+      renderSelectedTags('edit');
       renderPreviews('edit');
       updateCharCount('edit');
       document.getElementById('editModal').classList.add('show');
@@ -2154,6 +2366,7 @@
       post.text = text;
       post.images = [...pendingImages.edit];
       post.imageIds = [...pendingImageIds.edit];
+      post.tags = [...pendingTags.edit];
       if (when != null) post.createdAt = when;
       await touchPostForSync(post);
       await dbPut('posts', post);
@@ -2321,11 +2534,12 @@
           imageIds: [...(post.imageIds || [])],
           createdAt: post.createdAt,
           updatedAt: post.updatedAt,
-          isFavorite: !!post.isFavorite
+          isFavorite: !!post.isFavorite,
+          tags: normalizeTags(post.tags)
         });
       }
       const data = {
-        app: 'MyX', version: '6.0', exportedAt: new Date().toISOString(),
+        app: 'MyX', version: '6.1', exportedAt: new Date().toISOString(),
         settings, posts: exportedPosts
       };
       downloadFile('ひきだしにっき_backup_' + dateStamp() + '.json', JSON.stringify(data, null, 2), 'application/json');
@@ -2343,7 +2557,8 @@
         const cont = p.parentId != null ? '（つづき）' : '';
         const fav = p.isFavorite ? ' ♥' : '';
         const imgs = (p.images || []).length ? '［画像' + p.images.length + '枚］' : '';
-        lines.push(formatTimeHHMM(p.createdAt || 0) + cont + fav + ' ' + (p.text || '') + imgs);
+        const chips = chipTagsOf(p).map(t => '#' + t).join(' ');
+        lines.push(formatTimeHHMM(p.createdAt || 0) + cont + fav + ' ' + (p.text || '') + imgs + (chips ? ' ' + chips : ''));
       });
       downloadFile('ひきだしにっき_' + dateStamp() + '.txt', lines.join('\n'), 'text/plain');
       showToast('日記を書き出しました');
@@ -2395,6 +2610,7 @@
           parentId: null,
           parentSyncId: raw.parentSyncId || null,
           isFavorite: !!raw.isFavorite,
+          tags: normalizeTags(raw.tags),
           dirty: true
         };
         post.id = await dbPut('posts', post);
@@ -2540,13 +2756,7 @@
       const tagEl = e.target.closest('.hashtag');
       if (tagEl) {
         e.stopPropagation();
-        labelFilter = tagEl.dataset.tag;
-        homeMode = 'filter';
-        closeDetailVisual();
-        showView('home');
-        renderHome();
-        window.scrollTo(0, 0);
-        unwindLayersSilent();
+        filterByTag(tagEl.dataset.tag);
         return;
       }
       const el = e.target.closest('[data-action]');
@@ -2613,14 +2823,16 @@
           renderMemory();
           break;
         case 'pick-images': document.getElementById(el.dataset.kind + 'FileInput').click(); break;
-        case 'insert-hash': {
-          const inputId = { post: 'postInput', continue: 'continueInput', edit: 'editInput' }[el.dataset.kind];
-          const input = document.getElementById(inputId);
-          const start = input.selectionStart != null ? input.selectionStart : input.value.length;
-          input.value = input.value.slice(0, start) + '#' + input.value.slice(start);
-          input.focus();
-          input.setSelectionRange(start + 1, start + 1);
-          updateCharCount(el.dataset.kind);
+        case 'insert-hash': openTagPicker(el.dataset.kind); break;
+        case 'tag-toggle': togglePendingTag(el.dataset.tag); break;
+        case 'tag-add': addNewTagFromInput(); break;
+        case 'tag-picker-close': closeTagPicker(); break;
+        case 'remove-selected-tag': {
+          const list = pendingTags[el.dataset.kind];
+          const idx = list.indexOf(el.dataset.tag);
+          if (idx >= 0) list.splice(idx, 1);
+          renderSelectedTags(el.dataset.kind);
+          if (document.getElementById('tagPickerSheet').classList.contains('show')) renderTagPicker();
           break;
         }
         case 'remove-image':
@@ -2767,6 +2979,12 @@
     /* 長押しシートは余白タップでも閉じる */
     document.getElementById('actionSheet').addEventListener('click', (e) => {
       if (e.target === e.currentTarget) closeActionSheet();
+    });
+    document.getElementById('tagPickerSheet').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeTagPicker();
+    });
+    document.getElementById('tagNewInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); addNewTagFromInput(); }
     });
 
     /* ホームの左右スワイプで日移動 */
