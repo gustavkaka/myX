@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hikidashi-v6';
+const CACHE_NAME = 'hikidashi-v7';
 
 // アプリの動作に必須のもの：どれか失敗したらインストール自体を失敗扱いにする
 const CORE_ASSETS = [
